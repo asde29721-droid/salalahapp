@@ -19,11 +19,12 @@ jobs:
     - name: Set up Flutter
       uses: subosito/flutter-action@v2
       with:
+        flutter-version: '3.19.6'
         channel: 'stable'
     - name: Create Dummy Asset
       run: mkdir -p assets && echo "<html></html>" > assets/accounting.html
     - name: Create Android Folder
-      run: flutter create --project-name salalah_app --org com.salalah .
+      run: flutter create --project-name salalahapp --org com.salalah .
     - name: Install dependencies
       run: flutter pub get
     - name: Build APK
