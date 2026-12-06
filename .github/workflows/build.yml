@@ -25,21 +25,28 @@ jobs:
     - name: Create Android Folder
       run: flutter create --project-name salalahapp --org com.salalah .
       
-    - name: Setup Firebase and Android Config
+    - name: Setup Firebase and Fix Package Name
       run: |
         # 1. نسخ ملف فايربيس
         cp google-services.json android/app/google-services.json
         
-        # 2. إضافة إضافة جوجل في ملف الإعدادات (الطريقة الرسمية الحديثة)
+        # 2. استخراج اسم الحزمة الصحيح من ملف فايربيس
+        PACKAGE_NAME=$(grep -o '"package_name": "[^"]*"' google-services.json | head -1 | cut -d'"' -f4)
+        echo "Package Name from Firebase: $PACKAGE_NAME"
+        
+        # 3. إجبار التطبيق على استخدام هذا الاسم في build.gradle
+        sed -i "s/applicationId \".*\"/applicationId \"$PACKAGE_NAME\"/" android/app/build.gradle
+        
+        # 4. إضافة إضافة جوجل في ملف الإعدادات (الطريقة الرسمية الحديثة)
         sed -i '/plugins {/a \    id "com.google.gms.google-services" version "4.4.1" apply false' android/settings.gradle
         
-        # 3. تفعيل الإضافة في ملف التطبيق
+        # 5. تفعيل الإضافة في ملف التطبيق
         sed -i '/plugins {/a \    id "com.google.gms.google-services"' android/app/build.gradle
         
-        # 4. إضافة صلاحية الإنترنت
+        # 6. إضافة صلاحية الإنترنت
         sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
         
-        # 5. إيقاف تصغير الكود
+        # 7. إيقاف تصغير الكود (عشان ما تصير شاشة بيضاء)
         sed -i 's/minifyEnabled true/minifyEnabled false/' android/app/build.gradle
         sed -i 's/shrinkResources true/shrinkResources false/' android/app/build.gradle
         
