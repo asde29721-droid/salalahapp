@@ -57,8 +57,12 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF1E1E24),
-          title: const Text('دخول المطورين', style: TextStyle(color: Color(0xFFD4AF37))),
+          backgroundColor: const Color(0xFF141418),
+          shape: RoundedRectangleBorder(
+            side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text('دخول المطورين', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -67,6 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: const InputDecoration(
                   labelText: 'اسم المستخدم',
                   labelStyle: TextStyle(color: Colors.white70),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
                 ),
                 style: const TextStyle(color: Colors.white),
               ),
@@ -78,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: const InputDecoration(
                   labelText: 'كلمة المرور',
                   labelStyle: TextStyle(color: Colors.white70),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
                 ),
                 style: const TextStyle(color: Colors.white),
               ),
@@ -86,9 +92,13 @@ class _HomeScreenState extends State<HomeScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('إلغاء', style: TextStyle(color: Colors.red)),
+              child: const Text('إلغاء', style: TextStyle(color: Colors.redAccent)),
             ),
             ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFD4AF37),
+                foregroundColor: Colors.black,
+              ),
               onPressed: () {
                 if (userController.text == 'admin' && passController.text == '7777777777') {
                   Navigator.pop(context);
@@ -113,87 +123,127 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildMainButton(
-                      title: 'صلالة شات',
-                      icon: Icons.chat_bubble,
-                      color: const Color(0xFF128C7E),
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('سيتم فتح صلالة شات هنا')),
-                        );
-                      },
+        child: Column(
+          children: [
+            // الجزء العلوي: الشعار الفخم
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
+                    const SizedBox(height: 20),
+                    ShaderMask(
+                      shaderCallback: (bounds) => const LinearGradient(
+                        colors: [Color(0xFFF3E5AB), Color(0xFFD4AF37), Color(0xFFAA8220)],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ).createShader(bounds),
+                      child: Text(
+                        'صلالة',
+                        style: GoogleFonts.cairo(
+                          fontSize: 60,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 15),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'نظام متكامل للمحادثة والمحاسبة',
+                      style: TextStyle(color: Colors.white54, fontSize: 16),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // الجزء السفلي: الأزرار
+            Padding(
+              padding: const EdgeInsets.only(left: 20, right: 20, bottom: 40),
+              child: Row(
+                children: [
+                  // زر صلالة للمحاسبة (اليسار - ذهبي)
                   Expanded(
                     child: GestureDetector(
                       onTap: _handleSecretTap,
-                      child: _buildMainButton(
+                      child: _buildBottomButton(
                         title: 'صلالة للمحاسبة',
-                        icon: Icons.account_balance_wallet,
-                        color: const Color(0xFFD4AF37),
+                        icon: Icons.account_balance_wallet_outlined,
+                        gradientColors: const [Color(0xFFD4AF37), Color(0xFFAA8220)],
                         textColor: Colors.black,
                         onTap: () {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('سيتم فتح نظام المحاسبة هنا')),
+                            const SnackBar(content: Text('جاري فتح النظام المحاسبي...')),
                           );
                         },
                       ),
                     ),
                   ),
+                  const SizedBox(width: 15),
+                  // زر صلالة شات (اليمين - أخضر)
+                  Expanded(
+                    child: _buildBottomButton(
+                      title: 'صلالة شات',
+                      icon: Icons.chat_bubble_outline,
+                      gradientColors: const [Color(0xFF25D366), Color(0xFF128C7E)],
+                      textColor: Colors.white,
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('جاري فتح صلالة شات...')),
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildMainButton({
+  Widget _buildBottomButton({
     required String title,
     required IconData icon,
-    required Color color,
+    required List<Color> gradientColors,
+    required Color textColor,
     required VoidCallback onTap,
-    Color textColor = Colors.white,
   }) {
     return Container(
-      height: 200,
+      height: 140,
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          colors: gradientColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(25),
         boxShadow: [
           BoxShadow(
-            color: color.withOpacity(0.3),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
+            color: gradientColors.first.withOpacity(0.3),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(25),
           onTap: onTap,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 60, color: textColor),
-              const SizedBox(height: 15),
+              Icon(icon, size: 45, color: textColor),
+              const SizedBox(height: 12),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: textColor,
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
               ),
