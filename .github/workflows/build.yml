@@ -21,18 +21,31 @@ jobs:
       with:
         flutter-version: '3.24.0'
         channel: 'stable'
+    
     - name: Create Dummy Asset
       run: mkdir -p assets && echo "<html><body>Coming Soon</body></html>" > assets/accounting.html
+    
     - name: Create Android Folder
       run: flutter create --project-name salalah_app --org com.salalah .
-    - name: Install FlutterFix
-      run: dart pub global activate flutterfix
-    - name: Fix Version Conflicts
-      run: flutterfix sync
+    
+    - name: Fix Kotlin and Gradle Versions
+      run: |
+        # تحديث إصدار Kotlin و AGP في settings.gradle
+        sed -i 's/id "org.jetbrains.kotlin.android" version ".*"/id "org.jetbrains.kotlin.android" version "2.0.21"/' android/settings.gradle
+        sed -i 's/id "com.android.application" version ".*"/id "com.android.application" version "8.0.2"/' android/settings.gradle
+        
+        # تحديث إصدار Gradle في gradle-wrapper.properties
+        sed -i 's/distributionUrl=.*/distributionUrl=https\\://services.gradle.org/distributions/gradle-8.0-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
+
+        # تحديث إصدار Kotlin في build.gradle (للأمان)
+        sed -i "s/ext.kotlin_version = '.*'/ext.kotlin_version = '2.0.21'/" android/build.gradle
+
     - name: Install dependencies
       run: flutter pub get
+    
     - name: Build APK
       run: flutter build apk --release
+    
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
