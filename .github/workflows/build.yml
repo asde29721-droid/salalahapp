@@ -19,39 +19,15 @@ jobs:
     - name: Set up Flutter
       uses: subosito/flutter-action@v2
       with:
-        flutter-version: '3.24.0'
         channel: 'stable'
-    
     - name: Create Dummy Asset
-      run: mkdir -p assets && echo "<html><body>Coming Soon</body></html>" > assets/accounting.html
-    
-    - name: Generate Android Folder
+      run: mkdir -p assets && echo "<html></html>" > assets/accounting.html
+    - name: Create Android Folder
       run: flutter create --project-name salalah_app --org com.salalah .
-    
-    - name: Fix All Android Build Configurations
-      run: |
-        # تحديث Kotlin
-        sed -i 's/ext.kotlin_version = .*/ext.kotlin_version = "1.9.22"/' android/build.gradle || true
-        sed -i 's/version "1.8.*"/version "1.9.22"/' android/settings.gradle || true
-        
-        # تحديث Android Gradle Plugin
-        sed -i 's/com.android.tools.build:gradle:.*/com.android.tools.build:gradle:8.2.0/' android/build.gradle || true
-        sed -i 's/id "com.android.application" version ".*"/id "com.android.application" version "8.2.0"/' android/settings.gradle || true
-        
-        # تحديث Gradle
-        sed -i 's/distributionUrl=.*/distributionUrl=https\\:\/\/services.gradle.org\/distributions\/gradle-8.2-all.zip/' android/gradle/wrapper/gradle-wrapper.properties || true
-        
-        # إجبار إصدارات SDK
-        sed -i 's/compileSdkVersion .*/compileSdkVersion 34/' android/app/build.gradle || true
-        sed -i 's/targetSdkVersion .*/targetSdkVersion 34/' android/app/build.gradle || true
-        sed -i 's/minSdkVersion .*/minSdkVersion 21/' android/app/build.gradle || true
-
     - name: Install dependencies
       run: flutter pub get
-    
     - name: Build APK
       run: flutter build apk --release
-    
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
