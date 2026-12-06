@@ -25,14 +25,16 @@ jobs:
     - name: Create Android Folder
       run: flutter create --project-name salalahapp --org com.salalah .
       
-    - name: Copy Google Services
-      run: cp google-services.json android/app/google-services.json
-      
-    - name: Fix Android Manifest
-      run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
-      
-    - name: Disable Minify (Fix White Screen)
+    - name: Copy Google Services and Configure Gradle
       run: |
+        cp google-services.json android/app/google-services.json
+        # تفعيل إضافة جوجل في المستوى الرئيسي
+        sed -i '/dependencies {/a \        classpath "com.google.gms:google-services:4.4.1"' android/build.gradle
+        # تطبيق الإضافة في مستوى التطبيق
+        echo 'apply plugin: "com.google.gms.google-services"' >> android/app/build.gradle
+        # إضافة صلاحية الإنترنت
+        sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+        # إيقاف تصغير الكود عشان نتجنب الشاشة البيضاء
         sed -i 's/minifyEnabled true/minifyEnabled false/' android/app/build.gradle
         sed -i 's/shrinkResources true/shrinkResources false/' android/app/build.gradle
         
