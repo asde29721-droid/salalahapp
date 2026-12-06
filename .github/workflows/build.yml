@@ -21,8 +21,10 @@ jobs:
       with:
         flutter-version: '3.16.0'
         channel: 'stable'
+    - name: Create Dummy Asset
+      run: mkdir -p assets && echo "<html><body>Coming Soon</body></html>" > assets/accounting.html
     - name: Create Android Folder
-      run: flutter create .
+      run: flutter create --project-name salalah_app --org com.salalah .
     - name: Install dependencies
       run: flutter pub get
     - name: Build APK
