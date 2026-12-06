@@ -6,11 +6,14 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:async';
+import 'firebase_options.dart'; // السطر الجديد اللي يقرأ إعدادات فايربيس
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform, // التعديل الجديد
+    );
     runApp(const SalalahApp());
   } catch (e, stack) {
     runApp(MaterialApp(
