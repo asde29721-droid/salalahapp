@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'dart:async';
 
 void main() {
   runApp(const SalalahApp());
@@ -19,11 +21,60 @@ class SalalahApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF0A0A0C),
         textTheme: GoogleFonts.cairoTextTheme(Theme.of(context).textTheme),
       ),
-      home: const HomeScreen(),
+      home: const SplashScreen(),
     );
   }
 }
 
+// ==========================================
+// 1. شاشة البداية (Splash Screen)
+// ==========================================
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Timer(const Duration(seconds: 2), () {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const CurvedText(
+              text: "صلالة للمحاسبة والشات",
+              textStyle: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFFD4AF37),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Icon(Icons.diamond_outlined, size: 60, color: Color(0xFFD4AF37)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ==========================================
+// 2. الشاشة الرئيسية
+// ==========================================
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -126,70 +177,57 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Expanded(
+            const Expanded(
               child: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
-                    const SizedBox(height: 20),
-                    ShaderMask(
-                      shaderCallback: (bounds) => const LinearGradient(
-                        colors: [Color(0xFFF3E5AB), Color(0xFFD4AF37), Color(0xFFAA8220)],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                      ).createShader(bounds),
-                      child: Text(
-                        'صلالة',
-                        style: GoogleFonts.cairo(
-                          fontSize: 60,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
+                    CurvedText(
+                      text: "صلالة للمحاسبة والشات",
+                      textStyle: TextStyle(
+                        fontSize: 35,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFD4AF37),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'نظام متكامل للمحادثة والمحاسبة',
-                      style: TextStyle(color: Colors.white54, fontSize: 16),
-                    ),
+                    SizedBox(height: 20),
+                    Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
                   ],
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(left: 20, right: 20, bottom: 40),
+              padding: const EdgeInsets.only(left: 20, right: 20, bottom: 50),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: _handleSecretTap,
-                      child: _buildBottomButton(
-                        title: 'صلالة للمحاسبة',
-                        icon: Icons.account_balance_wallet_outlined,
-                        gradientColors: const [Color(0xFFD4AF37), Color(0xFFAA8220)],
-                        textColor: Colors.black,
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('جاري فتح النظام المحاسبي...')),
-                          );
-                        },
+                  // زر صلالة للمحاسبة (نص ذهبي)
+                  GestureDetector(
+                    onTap: _handleSecretTap,
+                    child: Text(
+                      'صلالة للمحاسبة',
+                      style: GoogleFonts.cairo(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFFD4AF37),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 15),
-                  Expanded(
-                    child: _buildBottomButton(
-                      title: 'صلالة شات',
-                      icon: Icons.chat_bubble_outline,
-                      gradientColors: const [Color(0xFF25D366), Color(0xFF128C7E)],
-                      textColor: Colors.white,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (context) => const SalalahChatScreen()),
-                        );
-                      },
+                  // زر صلالة شات (نص أخضر)
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const SalalahChatScreen()),
+                      );
+                    },
+                    child: Text(
+                      'صلالة شات',
+                      style: GoogleFonts.cairo(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFF25D366),
+                      ),
                     ),
                   ),
                 ],
@@ -200,60 +238,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Widget _buildBottomButton({
-    required String title,
-    required IconData icon,
-    required List<Color> gradientColors,
-    required Color textColor,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      height: 140,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: gradientColors,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(25),
-        boxShadow: [
-          BoxShadow(
-            color: gradientColors.first.withOpacity(0.3),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(25),
-          onTap: onTap,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 45, color: textColor),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: textColor,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 // ==========================================
-// شاشة صلالة شات (محاكاة واتساب + الأزرار)
+// 3. شاشة صلالة شات (واتساب + اليوتيوب + الأخبار)
 // ==========================================
 class SalalahChatScreen extends StatefulWidget {
   const SalalahChatScreen({super.key});
@@ -264,6 +252,15 @@ class SalalahChatScreen extends StatefulWidget {
 
 class _SalalahChatScreenState extends State<SalalahChatScreen> {
   bool _isYoutubeOpen = false;
+  late WebViewController _youtubeController;
+
+  @override
+  void initState() {
+    super.initState();
+    _youtubeController = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..loadRequest(Uri.parse('https://m.youtube.com'));
+  }
 
   void _launchURL(String url) async {
     final Uri uri = Uri.parse(url);
@@ -278,113 +275,220 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFECE5DD), // لون خلفية واتساب
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF075E54), // لون واتساب الداكن
-        title: const Text('صلالة شات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.public, color: Colors.white),
-            tooltip: 'أخبار الجزيرة',
-            onPressed: () => _launchURL('https://www.aljazeera.net'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.play_circle_fill, color: Colors.white),
-            tooltip: 'يوتيوب',
-            onPressed: () {
-              setState(() {
-                _isYoutubeOpen = !_isYoutubeOpen;
-              });
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.facebook, color: Colors.white),
-            tooltip: 'فيسبوك',
-            onPressed: () => _launchURL('https://www.facebook.com/share/1AMaQVxWKz/'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
-        children: [
-          // قسم اليوتيوب (يظهر ويختفي)
-          if (_isYoutubeOpen)
-            Container(
-              height: 250,
-              width: double.infinity,
-              color: Colors.black,
-              child: Stack(
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFECE5DD), 
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF075E54), 
+          title: const Text('صلالة شات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.public, color: Colors.white),
+              tooltip: 'أخبار الجزيرة',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const NewsScreen()),
+                );
+              },
+            ),
+            IconButton(
+              icon: const Icon(Icons.play_circle_fill, color: Colors.white),
+              tooltip: 'يوتيوب',
+              onPressed: () {
+                setState(() {
+                  _isYoutubeOpen = !_isYoutubeOpen;
+                });
+              },
+            ),
+            IconButton(
+              icon: const Icon(Icons.facebook, color: Colors.white),
+              tooltip: 'فيسبوك',
+              onPressed: () => _launchURL('https://www.facebook.com/share/1AMaQVxWKz/'),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: Column(
+          children: [
+            // اليوتيوب المنقسم
+            if (_isYoutubeOpen)
+              Container(
+                height: 300,
+                color: Colors.black,
+                child: Stack(
+                  children: [
+                    WebViewWidget(controller: _youtubeController),
+                    Positioned(
+                      top: 5,
+                      left: 5,
+                      child: CircleAvatar(
+                        backgroundColor: Colors.black54,
+                        child: IconButton(
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () {
+                            setState(() {
+                              _isYoutubeOpen = false;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            // قائمة المحادثات
+            Expanded(
+              child: ListView(
                 children: [
-                  const Center(
-                    child: Text(
-                      'شاشة يوتيوب المصغرة\n(سيتم دمج مشغل اليوتيوب هنا)',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                  Positioned(
-                    top: 5,
-                    left: 5,
-                    child: IconButton(
-                      icon: const Icon(Icons.close, color: Colors.white),
-                      onPressed: () {
-                        setState(() {
-                          _isYoutubeOpen = false;
-                        });
-                      },
-                    ),
-                  ),
+                  _buildChatTile('مجموعة شباب الغيل', 'الريبي، عادل، عبدالعزيز...', '4:46 م', 'https://i.pravatar.cc/150?img=11'),
+                  _buildChatTile('فوري استراحه', 'مع عوضي نقد 3500', '4:28 م', 'https://i.pravatar.cc/150?img=12'),
+                  _buildChatTile('مغسلة الرحمة (1)', 'جنازة في غيل باوزير...', '4:27 م', 'https://i.pravatar.cc/150?img=13'),
+                  _buildChatTile('دردشة موظفي فروع صلالة', 'فوري: نبقي ماء علاقي', '4:15 م', 'https://i.pravatar.cc/150?img=14'),
+                  _buildChatTile('ابو سالم موبايل 2', 'تم', '3:30 م', 'https://i.pravatar.cc/150?img=15'),
                 ],
               ),
             ),
-
-          // قائمة المحادثات
-          Expanded(
-            child: ListView(
-              children: [
-                _buildChatTile('مجموعة شباب الغيل', 'الريبي، عادل، عبدالعزيز...', '4:46 م', 'https://i.pravatar.cc/150?img=11'),
-                _buildChatTile('فوري استراحه', 'مع عوضي نقد 3500', '4:28 م', 'https://i.pravatar.cc/150?img=12'),
-                _buildChatTile('مغسلة الرحمة (1)', 'جنازة في غيل باوزير...', '4:27 م', 'https://i.pravatar.cc/150?img=13'),
-                _buildChatTile('دردشة موظفي فروع صلالة', 'فوري: نبقي ماء علاقي', '4:15 م', 'https://i.pravatar.cc/150?img=14'),
-                _buildChatTile('ابو سالم موبايل 2', 'تم', '3:30 م', 'https://i.pravatar.cc/150?img=15'),
-              ],
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: const Color(0xFF25D366),
-        onPressed: () {},
-        child: const Icon(Icons.chat, color: Colors.white),
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        backgroundColor: Colors.white,
-        selectedItemColor: const Color(0xFF075E54),
-        unselectedItemColor: Colors.grey,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.chat), label: 'المحادثات'),
-          BottomNavigationBarItem(icon: Icon(Icons.update), label: 'التحديثات'),
-          BottomNavigationBarItem(icon: Icon(Icons.groups), label: 'المجتمعات'),
-          BottomNavigationBarItem(icon: Icon(Icons.call), label: 'المكالمات'),
-        ],
+          ],
+        ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.startFloat, // الزر على اليسار
+        floatingActionButton: FloatingActionButton(
+          backgroundColor: const Color(0xFF25D366),
+          onPressed: () {},
+          child: const Icon(Icons.chat, color: Colors.white),
+        ),
+        bottomNavigationBar: BottomNavigationBar(
+          backgroundColor: Colors.white,
+          selectedItemColor: const Color(0xFF075E54),
+          unselectedItemColor: Colors.grey,
+          type: BottomNavigationBarType.fixed,
+          items: const [
+            BottomNavigationBarItem(icon: Icon(Icons.chat), label: 'المحادثات'),
+            BottomNavigationBarItem(icon: Icon(Icons.update), label: 'التحديثات'),
+            BottomNavigationBarItem(icon: Icon(Icons.groups), label: 'المجتمعات'),
+            BottomNavigationBarItem(icon: Icon(Icons.call), label: 'المكالمات'),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildChatTile(String name, String message, String time, String avatarUrl) {
     return ListTile(
-      leading: CircleAvatar(
-        backgroundImage: NetworkImage(avatarUrl),
-        radius: 25,
-      ),
+      leading: CircleAvatar(backgroundImage: NetworkImage(avatarUrl), radius: 25),
       title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
       subtitle: Text(message, style: TextStyle(color: Colors.grey[600])),
       trailing: Text(time, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      onTap: () {
-        // سيتم فتح الدردشة لاحقاً
-      },
+      onTap: () {},
     );
   }
+}
+
+// ==========================================
+// 4. شاشة الأخبار
+// ==========================================
+class NewsScreen extends StatelessWidget {
+  const NewsScreen({super.key});
+
+  void _launchURL(BuildContext context, String url) async {
+    final Uri uri = Uri.parse(url);
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('لا يمكن فتح الرابط: $url')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // قائمة أخبار تجريبية (سيتم ربطها بـ RSS لاحقاً)
+    final newsList = [
+      {'title': 'عاجل: تطورات جديدة في المشهد السياسي', 'link': 'https://www.aljazeera.net'},
+      {'title': 'الاقتصاد العالمي يشهد تحولات كبرى', 'link': 'https://www.aljazeera.net'},
+      {'title': 'أخبار الرياضة: نتائج المباريات اليوم', 'link': 'https://www.aljazeera.net'},
+      {'title': 'تقنية: إطلاق أحدث الهواتف الذكية', 'link': 'https://www.aljazeera.net'},
+    ];
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0A0A0C),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF075E54),
+        title: const Text('أخبار الجزيرة', style: TextStyle(color: Colors.white)),
+      ),
+      body: ListView.builder(
+        itemCount: newsList.length,
+        itemBuilder: (context, index) {
+          return ListTile(
+            leading: const Icon(Icons.article, color: Color(0xFFD4AF37)),
+            title: Text(newsList[index]['title']!, style: const TextStyle(color: Colors.white)),
+            onTap: () => _launchURL(context, newsList[index]['link']!),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ==========================================
+// 5. أداة رسم النص المنحني (Curved Text)
+// ==========================================
+class CurvedText extends StatelessWidget {
+  final String text;
+  final TextStyle textStyle;
+
+  const CurvedText({super.key, required this.text, required this.textStyle});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 300,
+      height: 80,
+      child: CustomPaint(
+        painter: _CurvedTextPainter(text: text, textStyle: textStyle),
+      ),
+    );
+  }
+}
+
+class _CurvedTextPainter extends CustomPainter {
+  final String text;
+  final TextStyle textStyle;
+
+  _CurvedTextPainter({required this.text, required this.textStyle});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final textPainter = TextPainter(
+      text: TextSpan(text: text, style: textStyle),
+      textDirection: TextDirection.rtl,
+    );
+    textPainter.layout();
+
+    final path = Path()
+      ..moveTo(0, size.height / 2)
+      ..quadraticBezierTo(size.width / 2, -20, size.width, size.height / 2);
+
+    for (int i = 0; i < text.length; i++) {
+      final textSpan = TextSpan(text: text[i], style: textStyle);
+      final tp = TextPainter(text: textSpan, textDirection: TextDirection.rtl);
+      tp.layout();
+
+      final metrics = path.computeMetrics().first;
+      final offset = metrics.length / (text.length + 1) * (i + 1);
+      final tangent = metrics.getTangentForOffset(offset);
+      if (tangent != null) {
+        canvas.save();
+        canvas.translate(tangent.position.dx, tangent.position.dy);
+        canvas.rotate(tangent.angle);
+        tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+        canvas.restore();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
