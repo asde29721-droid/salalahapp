@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:async';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   runApp(const SalalahApp());
 }
 
@@ -21,60 +26,120 @@ class SalalahApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF0A0A0C),
         textTheme: GoogleFonts.cairoTextTheme(Theme.of(context).textTheme),
       ),
-      home: const SplashScreen(),
+      home: const AuthGate(),
     );
   }
 }
 
-// ==========================================
-// 1. شاشة البداية (Splash Screen)
-// ==========================================
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37))));
+        }
+        if (snapshot.hasData) {
+          return const HomeScreen();
+        }
+        return const LoginScreen();
+      },
+    );
+  }
 }
 
-class _SplashScreenState extends State<SplashScreen> {
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+
   @override
-  void initState() {
-    super.initState();
-    Timer(const Duration(seconds: 2), () {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const HomeScreen()),
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _emailController = TextEditingController();
+  final _passController = TextEditingController();
+
+  void _login() async {
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: _emailController.text.trim(),
+        password: _passController.text.trim(),
       );
-    });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
+      }
+    }
+  }
+
+  void _register() async {
+    try {
+      await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: _emailController.text.trim(),
+        password: _passController.text.trim(),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CurvedText(
-              text: "صلالة للمحاسبة والشات",
-              textStyle: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFFD4AF37),
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const CurvedText(
+                text: "صلالة للمحاسبة والشات",
+                textStyle: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37)),
               ),
-            ),
-            const SizedBox(height: 20),
-            const Icon(Icons.diamond_outlined, size: 60, color: Color(0xFFD4AF37)),
-          ],
+              const SizedBox(height: 20),
+              const Icon(Icons.diamond_outlined, size: 60, color: Color(0xFFD4AF37)),
+              const SizedBox(height: 30),
+              TextField(
+                controller: _emailController,
+                decoration: const InputDecoration(labelText: 'البريد الإلكتروني', labelStyle: TextStyle(color: Colors.white70), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37)))),
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _passController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'كلمة المرور', labelStyle: TextStyle(color: Colors.white70), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37)))),
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
+                    onPressed: _login,
+                    child: const Text('دخول'),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: Colors.transparent, side: const BorderSide(color: Color(0xFFD4AF37))),
+                    onPressed: _register,
+                    child: const Text('حساب جديد', style: TextStyle(color: Color(0xFFD4AF37))),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-// ==========================================
-// 2. الشاشة الرئيسية
-// ==========================================
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -110,57 +175,23 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context) {
         return AlertDialog(
           backgroundColor: const Color(0xFF141418),
-          shape: RoundedRectangleBorder(
-            side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5),
-            borderRadius: BorderRadius.circular(20),
-          ),
+          shape: RoundedRectangleBorder(side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5), borderRadius: BorderRadius.circular(20)),
           title: const Text('دخول المطورين', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: userController,
-                decoration: const InputDecoration(
-                  labelText: 'اسم المستخدم',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
-                ),
-                style: const TextStyle(color: Colors.white),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: passController,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'كلمة المرور',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
-                ),
-                style: const TextStyle(color: Colors.white),
-              ),
+              TextField(controller: userController, decoration: const InputDecoration(labelText: 'اسم المستخدم', labelStyle: TextStyle(color: Colors.white70))),
+              TextField(controller: passController, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'كلمة المرور', labelStyle: TextStyle(color: Colors.white70))),
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('إلغاء', style: TextStyle(color: Colors.redAccent)),
-            ),
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء', style: TextStyle(color: Colors.redAccent))),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFD4AF37),
-                foregroundColor: Colors.black,
-              ),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
               onPressed: () {
                 if (userController.text == 'admin' && passController.text == '7777777777') {
                   Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('تم الدخول للوحة التحكم بنجاح!'), backgroundColor: Colors.green),
-                  );
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('اسم المستخدم أو كلمة المرور غير صحيحة'), backgroundColor: Colors.red),
-                  );
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الدخول للوحة التحكم بنجاح!'), backgroundColor: Colors.green));
                 }
               },
               child: const Text('دخول'),
@@ -174,6 +205,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout, color: Colors.white54),
+            onPressed: () async {
+              await FirebaseAuth.instance.signOut();
+            },
+          )
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -182,14 +225,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    CurvedText(
-                      text: "صلالة للمحاسبة والشات",
-                      textStyle: TextStyle(
-                        fontSize: 35,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFFD4AF37),
-                      ),
-                    ),
+                    CurvedText(text: "صلالة للمحاسبة والشات", textStyle: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
                     SizedBox(height: 20),
                     Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
                   ],
@@ -201,33 +237,28 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  // زر صلالة للمحاسبة (نص ذهبي)
                   GestureDetector(
                     onTap: _handleSecretTap,
-                    child: Text(
-                      'صلالة للمحاسبة',
-                      style: GoogleFonts.cairo(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: const Color(0xFFD4AF37),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: const Color(0xFFD4AF37), width: 1.5),
+                        borderRadius: BorderRadius.circular(15),
                       ),
+                      child: Text('صلالة للمحاسبة', style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37))),
                     ),
                   ),
-                  // زر صلالة شات (نص أخضر)
                   GestureDetector(
                     onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const SalalahChatScreen()),
-                      );
+                      Navigator.push(context, MaterialPageRoute(builder: (context) => const SalalahChatScreen()));
                     },
-                    child: Text(
-                      'صلالة شات',
-                      style: GoogleFonts.cairo(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: const Color(0xFF25D366),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: const Color(0xFF25D366), width: 1.5),
+                        borderRadius: BorderRadius.circular(15),
                       ),
+                      child: Text('صلالة شات', style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold, color: const Color(0xFF25D366))),
                     ),
                   ),
                 ],
@@ -240,9 +271,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// ==========================================
-// 3. شاشة صلالة شات (واتساب + اليوتيوب + الأخبار)
-// ==========================================
 class SalalahChatScreen extends StatefulWidget {
   const SalalahChatScreen({super.key});
 
@@ -266,15 +294,15 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
     final Uri uri = Uri.parse(url);
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('لا يمكن فتح الرابط: $url')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('لا يمكن فتح الرابط: $url')));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final currentUser = FirebaseAuth.instance.currentUser;
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -283,76 +311,51 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
           backgroundColor: const Color(0xFF075E54), 
           title: const Text('صلالة شات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           actions: [
-            IconButton(
-              icon: const Icon(Icons.public, color: Colors.white),
-              tooltip: 'أخبار الجزيرة',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const NewsScreen()),
-                );
-              },
-            ),
-            IconButton(
-              icon: const Icon(Icons.play_circle_fill, color: Colors.white),
-              tooltip: 'يوتيوب',
-              onPressed: () {
-                setState(() {
-                  _isYoutubeOpen = !_isYoutubeOpen;
-                });
-              },
-            ),
-            IconButton(
-              icon: const Icon(Icons.facebook, color: Colors.white),
-              tooltip: 'فيسبوك',
-              onPressed: () => _launchURL('https://www.facebook.com/share/1AMaQVxWKz/'),
-            ),
-            const SizedBox(width: 8),
+            IconButton(icon: const Icon(Icons.public, color: Colors.white), onPressed: () => _launchURL('https://www.aljazeera.net')),
+            IconButton(icon: const Icon(Icons.play_circle_fill, color: Colors.white), onPressed: () => setState(() => _isYoutubeOpen = !_isYoutubeOpen)),
+            IconButton(icon: const Icon(Icons.facebook, color: Colors.white), onPressed: () => _launchURL('https://www.facebook.com/share/1AMaQVxWKz/')),
           ],
         ),
         body: Column(
           children: [
-            // اليوتيوب المنقسم
             if (_isYoutubeOpen)
               Container(
-                height: 300,
+                height: 250,
                 color: Colors.black,
                 child: Stack(
                   children: [
                     WebViewWidget(controller: _youtubeController),
-                    Positioned(
-                      top: 5,
-                      left: 5,
-                      child: CircleAvatar(
-                        backgroundColor: Colors.black54,
-                        child: IconButton(
-                          icon: const Icon(Icons.close, color: Colors.white),
-                          onPressed: () {
-                            setState(() {
-                              _isYoutubeOpen = false;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
+                    Positioned(top: 5, left: 5, child: CircleAvatar(backgroundColor: Colors.black54, child: IconButton(icon: const Icon(Icons.close, color: Colors.white), onPressed: () => setState(() => _isYoutubeOpen = false)))),
                   ],
                 ),
               ),
-            // قائمة المحادثات
             Expanded(
-              child: ListView(
-                children: [
-                  _buildChatTile('مجموعة شباب الغيل', 'الريبي، عادل، عبدالعزيز...', '4:46 م', 'https://i.pravatar.cc/150?img=11'),
-                  _buildChatTile('فوري استراحه', 'مع عوضي نقد 3500', '4:28 م', 'https://i.pravatar.cc/150?img=12'),
-                  _buildChatTile('مغسلة الرحمة (1)', 'جنازة في غيل باوزير...', '4:27 م', 'https://i.pravatar.cc/150?img=13'),
-                  _buildChatTile('دردشة موظفي فروع صلالة', 'فوري: نبقي ماء علاقي', '4:15 م', 'https://i.pravatar.cc/150?img=14'),
-                  _buildChatTile('ابو سالم موبايل 2', 'تم', '3:30 م', 'https://i.pravatar.cc/150?img=15'),
-                ],
+              child: StreamBuilder<QuerySnapshot>(
+                stream: FirebaseFirestore.instance.collection('users').snapshots(),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                  final users = snapshot.data!.docs.where((doc) => doc.id != currentUser?.uid).toList();
+
+                  return ListView.builder(
+                    itemCount: users.length,
+                    itemBuilder: (context, index) {
+                      final user = users[index];
+                      return ListTile(
+                        leading: CircleAvatar(backgroundColor: const Color(0xFF075E54), child: Text(user['email'][0].toUpperCase(), style: const TextStyle(color: Colors.white))),
+                        title: Text(user['email'], style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
+                        subtitle: const Text('اضغط لبدء المحادثة', style: TextStyle(color: Colors.grey)),
+                        onTap: () {
+                          Navigator.push(context, MaterialPageRoute(builder: (context) => ChatRoomScreen(receiverEmail: user['email'], receiverId: user.id)));
+                        },
+                      );
+                    },
+                  );
+                },
               ),
             ),
           ],
         ),
-        floatingActionButtonLocation: FloatingActionButtonLocation.startFloat, // الزر على اليسار
+        floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
         floatingActionButton: FloatingActionButton(
           backgroundColor: const Color(0xFF25D366),
           onPressed: () {},
@@ -373,72 +376,126 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
       ),
     );
   }
-
-  Widget _buildChatTile(String name, String message, String time, String avatarUrl) {
-    return ListTile(
-      leading: CircleAvatar(backgroundImage: NetworkImage(avatarUrl), radius: 25),
-      title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
-      subtitle: Text(message, style: TextStyle(color: Colors.grey[600])),
-      trailing: Text(time, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      onTap: () {},
-    );
-  }
 }
 
-// ==========================================
-// 4. شاشة الأخبار
-// ==========================================
-class NewsScreen extends StatelessWidget {
-  const NewsScreen({super.key});
+class ChatRoomScreen extends StatefulWidget {
+  final String receiverEmail;
+  final String receiverId;
+  const ChatRoomScreen({super.key, required this.receiverEmail, required this.receiverId});
 
-  void _launchURL(BuildContext context, String url) async {
-    final Uri uri = Uri.parse(url);
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('لا يمكن فتح الرابط: $url')),
-        );
-      }
-    }
+  @override
+  State<ChatRoomScreen> createState() => _ChatRoomScreenState();
+}
+
+class _ChatRoomScreenState extends State<ChatRoomScreen> {
+  final _msgController = TextEditingController();
+  final _currentUser = FirebaseAuth.instance.currentUser;
+
+  void _sendMessage() async {
+    if (_msgController.text.trim().isEmpty) return;
+    final msg = _msgController.text.trim();
+    _msgController.clear();
+
+    await FirebaseFirestore.instance.collection('messages').add({
+      'senderId': _currentUser!.uid,
+      'senderEmail': _currentUser!.email,
+      'receiverId': widget.receiverId,
+      'message': msg,
+      'timestamp': FieldValue.serverTimestamp(),
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    // قائمة أخبار تجريبية (سيتم ربطها بـ RSS لاحقاً)
-    final newsList = [
-      {'title': 'عاجل: تطورات جديدة في المشهد السياسي', 'link': 'https://www.aljazeera.net'},
-      {'title': 'الاقتصاد العالمي يشهد تحولات كبرى', 'link': 'https://www.aljazeera.net'},
-      {'title': 'أخبار الرياضة: نتائج المباريات اليوم', 'link': 'https://www.aljazeera.net'},
-      {'title': 'تقنية: إطلاق أحدث الهواتف الذكية', 'link': 'https://www.aljazeera.net'},
-    ];
-
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0A0C),
+      backgroundColor: const Color(0xFFECE5DD),
       appBar: AppBar(
         backgroundColor: const Color(0xFF075E54),
-        title: const Text('أخبار الجزيرة', style: TextStyle(color: Colors.white)),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.receiverEmail, style: const TextStyle(fontSize: 16, color: Colors.white)),
+            const Text('متصل الآن', style: TextStyle(fontSize: 12, color: Colors.white70)),
+          ],
+        ),
+        actions: [
+          IconButton(icon: const Icon(Icons.call, color: Colors.white), onPressed: () {}),
+          IconButton(icon: const Icon(Icons.videocam, color: Colors.white), onPressed: () {}),
+        ],
       ),
-      body: ListView.builder(
-        itemCount: newsList.length,
-        itemBuilder: (context, index) {
-          return ListTile(
-            leading: const Icon(Icons.article, color: Color(0xFFD4AF37)),
-            title: Text(newsList[index]['title']!, style: const TextStyle(color: Colors.white)),
-            onTap: () => _launchURL(context, newsList[index]['link']!),
-          );
-        },
+      body: Column(
+        children: [
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('messages')
+                  .where('senderId', whereIn: [_currentUser!.uid, widget.receiverId])
+                  .orderBy('timestamp', descending: true)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                final messages = snapshot.data!.docs.where((doc) => 
+                  (doc['senderId'] == _currentUser!.uid && doc['receiverId'] == widget.receiverId) ||
+                  (doc['senderId'] == widget.receiverId && doc['receiverId'] == _currentUser!.uid)
+                ).toList();
+
+                return ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.all(10),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final msg = messages[index];
+                    final isMe = msg['senderId'] == _currentUser!.uid;
+                    return Align(
+                      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: isMe ? const Color(0xFFDCF8C6) : Colors.white,
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: Text(msg['message'], style: const TextStyle(color: Colors.black, fontSize: 16)),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            color: Colors.transparent,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(25)),
+                    child: TextField(
+                      controller: _msgController,
+                      decoration: const InputDecoration(hintText: 'اكتب رسالة...', border: InputBorder.none, contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 15)),
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sendMessage(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CircleAvatar(
+                  backgroundColor: const Color(0xFF25D366),
+                  child: IconButton(icon: const Icon(Icons.send, color: Colors.white), onPressed: _sendMessage),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-// ==========================================
-// 5. أداة رسم النص المنحني (Curved Text)
-// ==========================================
 class CurvedText extends StatelessWidget {
   final String text;
   final TextStyle textStyle;
-
   const CurvedText({super.key, required this.text, required this.textStyle});
 
   @override
@@ -446,9 +503,7 @@ class CurvedText extends StatelessWidget {
     return SizedBox(
       width: 300,
       height: 80,
-      child: CustomPaint(
-        painter: _CurvedTextPainter(text: text, textStyle: textStyle),
-      ),
+      child: CustomPaint(painter: _CurvedTextPainter(text: text, textStyle: textStyle)),
     );
   }
 }
@@ -456,7 +511,6 @@ class CurvedText extends StatelessWidget {
 class _CurvedTextPainter extends CustomPainter {
   final String text;
   final TextStyle textStyle;
-
   _CurvedTextPainter({required this.text, required this.textStyle});
 
   @override
