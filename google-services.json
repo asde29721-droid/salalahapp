@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "348463897192",
+    "project_id": "salalahapp-2af0f",
+    "storage_bucket": "salalahapp-2af0f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:348463897192:android:5c559093956423000af9dd",
+        "android_client_info": {
+          "package_name": "com.salalah.salalahap"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB8WB6hkdfL8Am26UugjW5gQQrLqpkcsU8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
