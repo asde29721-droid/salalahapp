@@ -21,18 +21,27 @@ jobs:
       with:
         flutter-version: '3.19.6'
         channel: 'stable'
-    - name: Create Dummy Asset
-      run: mkdir -p assets && echo "<html></html>" > assets/accounting.html
+    
     - name: Create Android Folder
       run: flutter create --project-name salalahapp --org com.salalah .
-    - name: Copy Google Services File
+      
+    - name: Copy Google Services
       run: cp google-services.json android/app/google-services.json
-    - name: Add Internet Permission
+      
+    - name: Fix Android Manifest
       run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+      
+    - name: Disable Minify (Fix White Screen)
+      run: |
+        sed -i 's/minifyEnabled true/minifyEnabled false/' android/app/build.gradle
+        sed -i 's/shrinkResources true/shrinkResources false/' android/app/build.gradle
+        
     - name: Install dependencies
       run: flutter pub get
+      
     - name: Build APK
       run: flutter build apk --release
+      
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
