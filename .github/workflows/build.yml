@@ -21,6 +21,8 @@ jobs:
       with:
         flutter-version: '3.16.0'
         channel: 'stable'
+    - name: Create Android Folder
+      run: flutter create .
     - name: Install dependencies
       run: flutter pub get
     - name: Build APK
