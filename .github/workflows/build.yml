@@ -25,6 +25,10 @@ jobs:
       run: mkdir -p assets && echo "<html></html>" > assets/accounting.html
     - name: Create Android Folder
       run: flutter create --project-name salalahapp --org com.salalah .
+    - name: Copy Google Services File
+      run: cp google-services.json android/app/google-services.json
+    - name: Add Internet Permission
+      run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
     - name: Install dependencies
       run: flutter pub get
     - name: Build APK
