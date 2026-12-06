@@ -19,7 +19,7 @@ jobs:
     - name: Set up Flutter
       uses: subosito/flutter-action@v2
       with:
-        flutter-version: '3.16.0'
+        flutter-version: '3.24.0'
         channel: 'stable'
     - name: Create Dummy Asset
       run: mkdir -p assets && echo "<html><body>Coming Soon</body></html>" > assets/accounting.html
