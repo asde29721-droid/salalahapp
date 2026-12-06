@@ -25,6 +25,9 @@ jobs:
       run: mkdir -p assets && echo "<html><body>Coming Soon</body></html>" > assets/accounting.html
     - name: Create Android Folder
       run: flutter create --project-name salalah_app --org com.salalah .
+    - name: Update Kotlin Version
+      run: |
+        sed -i "s/id(\"org.jetbrains.kotlin.android\") version \"[^\"]*\"/id(\"org.jetbrains.kotlin.android\") version \"1.9.0\"/" android/settings.gradle || true
     - name: Install dependencies
       run: flutter pub get
     - name: Build APK
