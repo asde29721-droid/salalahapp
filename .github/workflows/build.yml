@@ -54,10 +54,14 @@ jobs:
         }
         EOF
         
-    - name: Get SHA-1 Fingerprint
+    - name: Show SHA-1 Fingerprint Clearly
       run: |
         cd android
-        ./gradlew signingReport | grep "SHA1:" | head -1
+        ./gradlew signingReport > report.txt
+        echo "=================================================="
+        echo "👇 انسخ الكود اللي تحت هذا السطر بالضبط 👇"
+        grep "SHA1:" report.txt | head -n 1
+        echo "=================================================="
         
     - name: Install dependencies
       run: flutter pub get
