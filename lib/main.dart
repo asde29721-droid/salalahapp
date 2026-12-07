@@ -70,7 +70,6 @@ class AuthGate extends StatelessWidget {
   }
 }
 
-/// بوابة التأكد من أن المستخدم ربط رقم هاتفه بحسابه (حتى لو دخل بجوجل)
 class PhoneSetupGate extends StatefulWidget {
   const PhoneSetupGate({super.key});
   @override
@@ -83,7 +82,7 @@ class _PhoneSetupGateState extends State<PhoneSetupGate> {
   String _countryCode = '+967';
   bool _saving = false;
 
-  final List> _codes = const [
+  final List _codes = const [
     {'code': '+967', 'label': '🇾🇪 +967'},
     {'code': '+968', 'label': '🇴🇲 +968'},
     {'code': '+966', 'label': '🇸🇦 +966'},
@@ -202,7 +201,7 @@ class _PhoneSetupGateState extends State<PhoneSetupGate> {
                         DropdownButton<String>(
                           value: _countryCode,
                           dropdownColor: const Color(0xFF141418),
-                          items: _codes.map((c) => DropdownMenuItem(value: c['code'], child: Text(c['label']!))).toList(),
+                          items: _codes.map((c) => DropdownMenuItem<String>(value: c['code'], child: Text(c['label']!))).toList(),
                           onChanged: (val) {
                             if (val != null) setState(() => _countryCode = val);
                           },
@@ -232,7 +231,6 @@ class _PhoneSetupGateState extends State<PhoneSetupGate> {
   }
 }
 
-/// شاشة التحقق عبر الرابط المرسل إلى البريد الإلكتروني
 class VerifyEmailScreen extends StatefulWidget {
   const VerifyEmailScreen({super.key});
   @override
@@ -355,7 +353,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   String _countryCode = '+967';
 
-  final List> _codes = const [
+  final List _codes = const [
     {'code': '+967', 'label': '🇾🇪 +967'},
     {'code': '+968', 'label': '🇴🇲 +968'},
     {'code': '+966', 'label': '🇸🇦 +966'},
@@ -501,7 +499,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 14),
                 const Icon(Icons.diamond_outlined, size: 55, color: Color(0xFFD4AF37)),
                 const SizedBox(height: 20),
-                // أزرار التبديل بين الدخول والتسجيل الجديد
                 Row(
                   children: [
                     Expanded(
@@ -561,7 +558,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       DropdownButton<String>(
                         value: _countryCode,
                         dropdownColor: const Color(0xFF141418),
-                        items: _codes.map((c) => DropdownMenuItem(value: c['code'], child: Text(c['label']!))).toList(),
+                        items: _codes.map((c) => DropdownMenuItem<String>(value: c['code'], child: Text(c['label']!))).toList(),
                         onChanged: (val) {
                           if (val != null) setState(() => _countryCode = val);
                         },
@@ -872,7 +869,6 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
                       final data = users[index].data() as Map<String, dynamic>;
                       final phone = (data['phone'] ?? '').toString();
                       final normKey = _normalizeLastDigits(phone);
-                      // الأولوية للاسم المحفوظ في جهات اتصال جوالك، ثم الاسم المسجل في التطبيق
                       final contactName = _phoneToContactName[normKey];
                       final displayName = contactName ?? (data['name'] ?? data['email'] ?? 'مستخدم');
                       final subtitleText = phone.isNotEmpty ? phone : (data['email'] ?? '');
