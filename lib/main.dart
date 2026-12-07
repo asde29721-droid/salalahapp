@@ -15,7 +15,7 @@ void main() async {
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     runApp(const SalalahApp());
-  } catch (e, stack) {
+  } catch (e) {
     runApp(MaterialApp(
       home: Scaffold(
         backgroundColor: Colors.white,
@@ -76,11 +76,24 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passController = TextEditingController();
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  final GoogleSignIn _googleSignIn = GoogleSignIn(scopes: ['email', 'profile']);
   bool _isLoading = false;
 
   void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.red));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), backgroundColor: Colors.red, duration: const Duration(seconds: 5)),
+    );
+  }
+
+  Future<void> _saveUserToFirestore(User user) async {
+    await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+      'uid': user.uid,
+      'email': user.email ?? '',
+      'name': user.displayName ?? (user.email?.split('@').first ?? 'مستخدم صلالة'),
+      'photoUrl': user.photoURL ?? '',
+      'isOnline': true,
+      'lastSeen': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
   void _login() async {
@@ -89,12 +102,13 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     setState(() => _isLoading = true);
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
+      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passController.text.trim(),
       );
+      if (cred.user != null) await _saveUserToFirestore(cred.user!);
     } catch (e) {
-      if (mounted) _showError('خطأ: $e');
+      if (mounted) _showError('خطأ في الدخول: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -106,12 +120,13 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     setState(() => _isLoading = true);
     try {
-      await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passController.text.trim(),
       );
+      if (cred.user != null) await _saveUserToFirestore(cred.user!);
     } catch (e) {
-      if (mounted) _showError('خطأ: $e');
+      if (mounted) _showError('خطأ في إنشاء الحساب: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -120,16 +135,28 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _signInWithGoogle() async {
     setState(() => _isLoading = true);
     try {
+      await _googleSignIn.signOut();
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) return;
+      if (googleUser == null) {
+        if (mounted) setState(() => _isLoading = false);
+        return;
+      }
       final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
-      await FirebaseAuth.instance.signInWithCredential(credential);
+      final userCred = await FirebaseAuth.instance.signInWithCredential(credential);
+      if (userCred.user != null) await _saveUserToFirestore(userCred.user!);
     } catch (e) {
-      if (mounted) _showError('خطأ في جوجل: $e');
+      if (mounted) {
+        final errStr = e.toString();
+        if (errStr.contains('ApiException: 10')) {
+          _showError('تأكد من إضافة بصمة SHA-1 في إعدادات Firebase ثم أعد المحاولة');
+        } else {
+          _showError('خطأ في الدخول بجوجل: $e');
+        }
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -150,41 +177,50 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 30),
               TextField(
                 controller: _emailController,
-                decoration: const InputDecoration(labelText: 'البريد الإلكتروني', labelStyle: TextStyle(color: Colors.white70), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37)))),
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'البريد الإلكتروني',
+                  labelStyle: TextStyle(color: Colors.white70),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
+                ),
                 style: const TextStyle(color: Colors.white),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _passController,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'كلمة المرور', labelStyle: TextStyle(color: Colors.white70), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37)))),
+                decoration: const InputDecoration(
+                  labelText: 'كلمة المرور',
+                  labelStyle: TextStyle(color: Colors.white70),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
+                ),
                 style: const TextStyle(color: Colors.white),
               ),
               const SizedBox(height: 20),
-              _isLoading 
-                ? const CircularProgressIndicator(color: Color(0xFFD4AF37))
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
-                        onPressed: _login,
-                        child: const Text('دخول'),
-                      ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.transparent, side: const BorderSide(color: Color(0xFFD4AF37))),
-                        onPressed: _register,
-                        child: const Text('حساب جديد', style: TextStyle(color: Color(0xFFD4AF37))),
-                      ),
-                    ],
-                  ),
+              _isLoading
+                  ? const CircularProgressIndicator(color: Color(0xFFD4AF37))
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
+                          onPressed: _login,
+                          child: const Text('دخول'),
+                        ),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: Colors.transparent, side: const BorderSide(color: Color(0xFFD4AF37))),
+                          onPressed: _register,
+                          child: const Text('حساب جديد', style: TextStyle(color: Color(0xFFD4AF37))),
+                        ),
+                      ],
+                    ),
               const SizedBox(height: 20),
               const Text("أو", style: TextStyle(color: Colors.white54)),
               const SizedBox(height: 20),
               ElevatedButton.icon(
-                icon: const Icon(Icons.g_mobiledata, size: 30, color: Colors.blue),
-                label: const Text('تسجيل الدخول بجوجل', style: TextStyle(color: Colors.black)),
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.white, minimumSize: const Size(double.infinity, 50)),
+                icon: const Icon(Icons.g_mobiledata, size: 32, color: Colors.blue),
+                label: const Text('تسجيل الدخول السريع بجوجل', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.white, minimumSize: const Size(double.infinity, 52)),
                 onPressed: _isLoading ? null : _signInWithGoogle,
               ),
             ],
@@ -205,6 +241,22 @@ class _HomeScreenState extends State<HomeScreen> {
   int _tapCount = 0;
   DateTime? _lastTapTime;
 
+  @override
+  void initState() {
+    super.initState();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'uid': user.uid,
+        'email': user.email ?? '',
+        'name': user.displayName ?? (user.email?.split('@').first ?? 'مستخدم صلالة'),
+        'photoUrl': user.photoURL ?? '',
+        'isOnline': true,
+        'lastSeen': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
+  }
+
   void _handleSecretTap() {
     final now = DateTime.now();
     if (_lastTapTime == null || now.difference(_lastTapTime!) > const Duration(seconds: 1)) {
@@ -213,7 +265,10 @@ class _HomeScreenState extends State<HomeScreen> {
       _tapCount++;
     }
     _lastTapTime = now;
-    if (_tapCount == 5) { _tapCount = 0; _showLoginDialog(); }
+    if (_tapCount == 5) {
+      _tapCount = 0;
+      _showLoginDialog();
+    }
   }
 
   void _showLoginDialog() {
@@ -251,10 +306,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        title: Text(
+          user?.displayName ?? user?.email ?? '',
+          style: const TextStyle(fontSize: 14, color: Color(0xFFD4AF37)),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout, color: Colors.white54),
@@ -285,7 +345,6 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  // صلالة شات على اليمين
                   GestureDetector(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const SalalahChatScreen())),
                     child: Container(
@@ -294,7 +353,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: const Text('صلالة شات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF25D366))),
                     ),
                   ),
-                  // صلالة للمحاسبة على الشمال
                   GestureDetector(
                     onTap: _handleSecretTap,
                     child: Container(
@@ -338,6 +396,51 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
     }
   }
 
+  void _showNewChatByEmailDialog() {
+    final emailCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text('بدء محادثة جديدة', style: TextStyle(color: Color(0xFF075E54), fontWeight: FontWeight.bold)),
+        content: TextField(
+          controller: emailCtrl,
+          keyboardType: TextInputType.emailAddress,
+          style: const TextStyle(color: Colors.black),
+          decoration: const InputDecoration(hintText: 'أدخل البريد الإلكتروني للمستخدم'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366)),
+            onPressed: () async {
+              final searchEmail = emailCtrl.text.trim();
+              if (searchEmail.isEmpty) return;
+              final query = await FirebaseFirestore.instance.collection('users').where('email', isEqualTo: searchEmail).get();
+              if (!mounted) return;
+              Navigator.pop(ctx);
+              if (query.docs.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('هذا البريد غير مسجل في صلالة شات بعد')));
+              } else {
+                final doc = query.docs.first;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ChatRoomScreen(
+                      receiverEmail: doc['name'] ?? doc['email'],
+                      receiverId: doc.id,
+                    ),
+                  ),
+                );
+              }
+            },
+            child: const Text('بدء الدردشة', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -345,9 +448,9 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFECE5DD), 
+        backgroundColor: const Color(0xFFECE5DD),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF075E54), 
+          backgroundColor: const Color(0xFF075E54),
           title: const Text('صلالة شات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           actions: [
             IconButton(icon: const Icon(Icons.public, color: Colors.white), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NewsScreen()))),
@@ -359,11 +462,10 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
           children: [
             if (_isYoutubeOpen)
               Container(
-                height: 280, // زيادة الارتفاع قليلاً
+                height: 280,
                 color: Colors.black,
                 child: Column(
                   children: [
-                    // شريط علوي مخصص لزر الإغلاق عشان ما يتداخل مع البحث
                     Container(
                       height: 40,
                       color: Colors.black,
@@ -377,7 +479,6 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
                         ],
                       ),
                     ),
-                    // اليوتيوب
                     Expanded(
                       child: Directionality(
                         textDirection: TextDirection.ltr,
@@ -398,16 +499,24 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
                   final users = snapshot.data!.docs.where((doc) => doc.id != currentUser?.uid).toList();
                   if (users.isEmpty) return const Center(child: Text('أنت المستخدم الوحيد المسجل حالياً', style: TextStyle(color: Colors.grey)));
 
-                  return ListView.builder(
+                  return ListView.separated(
                     itemCount: users.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1, indent: 70),
                     itemBuilder: (context, index) {
-                      final user = users[index];
-                      final email = user['email'] ?? 'مستخدم غير معروف';
+                      final data = users[index].data() as Map<String, dynamic>;
+                      final email = data['email'] ?? 'مستخدم غير معروف';
+                      final name = (data['name'] != null && data['name'].toString().isNotEmpty) ? data['name'] : email;
+                      final photoUrl = data['photoUrl'] ?? '';
+
                       return ListTile(
-                        leading: CircleAvatar(backgroundColor: const Color(0xFF075E54), child: Text(email[0].toUpperCase(), style: const TextStyle(color: Colors.white))),
-                        title: Text(email, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
-                        subtitle: const Text('اضغط لبدء المحادثة', style: TextStyle(color: Colors.grey)),
-                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => ChatRoomScreen(receiverEmail: email, receiverId: user.id))),
+                        leading: CircleAvatar(
+                          backgroundColor: const Color(0xFF075E54),
+                          backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                          child: photoUrl.isEmpty ? Text(name[0].toUpperCase(), style: const TextStyle(color: Colors.white)) : null,
+                        ),
+                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
+                        subtitle: Text(email, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => ChatRoomScreen(receiverEmail: name, receiverId: users[index].id))),
                       );
                     },
                   );
@@ -419,7 +528,7 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
         floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         floatingActionButton: FloatingActionButton(
           backgroundColor: const Color(0xFF25D366),
-          onPressed: () {},
+          onPressed: _showNewChatByEmailDialog,
           child: const Icon(Icons.chat, color: Colors.white),
         ),
         bottomNavigationBar: BottomNavigationBar(
@@ -494,7 +603,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   .snapshots(),
               builder: (context, snapshot) {
                 if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-                final messages = snapshot.data!.docs.where((doc) => 
+                final messages = snapshot.data!.docs.where((doc) =>
                   (doc['senderId'] == _currentUser!.uid && doc['receiverId'] == widget.receiverId) ||
                   (doc['senderId'] == widget.receiverId && doc['receiverId'] == _currentUser!.uid)
                 ).toList();
@@ -530,7 +639,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(25)),
                     child: TextField(
                       controller: _msgController,
-                      decoration: const InputDecoration(hintText: 'اكتب رسالة...', border: InputBorder.none, contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 15)),
+                      style: const TextStyle(color: Colors.black),
+                      decoration: const InputDecoration(hintText: 'اكتب رسالة...', hintStyle: TextStyle(color: Colors.grey), border: InputBorder.none, contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 15)),
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _sendMessage(),
                     ),
