@@ -12,7 +12,20 @@
           "package_name": "com.salalah.salalahap"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "348463897192-3nroqrtcjnu42scvt3ns8qo3720damrh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.salalah.salalahap",
+            "certificate_hash": "fea9091a598897fee8254eeb7a4098bdb9b36076"
+          }
+        },
+        {
+          "client_id": "348463897192-54a4vme9r06tki4qcm7g6tfrj53452li.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyB8WB6hkdfL8Am26UugjW5gQQrLqpkcsU8"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "348463897192-54a4vme9r06tki4qcm7g6tfrj53452li.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
