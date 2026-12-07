@@ -5,14 +5,15 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'dart:async';
-import 'firebase_options.dart'; // السطر الجديد اللي يقرأ إعدادات فايربيس
+import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform, // التعديل الجديد
+      options: DefaultFirebaseOptions.currentPlatform,
     );
     runApp(const SalalahApp());
   } catch (e, stack) {
@@ -82,6 +83,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passController = TextEditingController();
+  final GoogleSignIn _googleSignIn = GoogleSignIn();
 
   void _login() async {
     try {
@@ -109,18 +111,36 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _signInWithGoogle() async {
+    try {
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      if (googleUser == null) return;
+      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      await FirebaseAuth.instance.signInWithCredential(credential);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ في جوجل: $e'), backgroundColor: Colors.red));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const CurvedText(
-                text: "صلالة للمحاسبة والشات",
-                textStyle: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37)),
+              Text(
+                "صلالة للمحاسبة والشات",
+                style: GoogleFonts.cairo(fontSize: 26, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37)),
+                textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
               const Icon(Icons.diamond_outlined, size: 60, color: Color(0xFFD4AF37)),
@@ -152,6 +172,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: const Text('حساب جديد', style: TextStyle(color: Color(0xFFD4AF37))),
                   ),
                 ],
+              ),
+              const SizedBox(height: 20),
+              const Text("أو", style: TextStyle(color: Colors.white54)),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.g_mobiledata, size: 30, color: Colors.blue),
+                label: const Text('تسجيل الدخول بجوجل', style: TextStyle(color: Colors.black)),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.white, minimumSize: const Size(double.infinity, 50)),
+                onPressed: _signInWithGoogle,
               ),
             ],
           ),
@@ -234,6 +263,7 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.logout, color: Colors.white54),
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
+              await GoogleSignIn().signOut();
             },
           )
         ],
@@ -241,14 +271,18 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            const Expanded(
+            Expanded(
               child: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    CurvedText(text: "صلالة للمحاسبة والشات", textStyle: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
-                    SizedBox(height: 20),
-                    Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
+                    Text(
+                      "صلالة للمحاسبة والشات",
+                      style: GoogleFonts.cairo(fontSize: 32, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37)),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    const Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
                   ],
                 ),
               ),
@@ -512,58 +546,4 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       ),
     );
   }
-}
-
-class CurvedText extends StatelessWidget {
-  final String text;
-  final TextStyle textStyle;
-  const CurvedText({super.key, required this.text, required this.textStyle});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 300,
-      height: 80,
-      child: CustomPaint(painter: _CurvedTextPainter(text: text, textStyle: textStyle)),
-    );
-  }
-}
-
-class _CurvedTextPainter extends CustomPainter {
-  final String text;
-  final TextStyle textStyle;
-  _CurvedTextPainter({required this.text, required this.textStyle});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final textPainter = TextPainter(
-      text: TextSpan(text: text, style: textStyle),
-      textDirection: TextDirection.rtl,
-    );
-    textPainter.layout();
-
-    final path = Path()
-      ..moveTo(0, size.height / 2)
-      ..quadraticBezierTo(size.width / 2, -20, size.width, size.height / 2);
-
-    for (int i = 0; i < text.length; i++) {
-      final textSpan = TextSpan(text: text[i], style: textStyle);
-      final tp = TextPainter(text: textSpan, textDirection: TextDirection.rtl);
-      tp.layout();
-
-      final metrics = path.computeMetrics().first;
-      final offset = metrics.length / (text.length + 1) * (i + 1);
-      final tangent = metrics.getTangentForOffset(offset);
-      if (tangent != null) {
-        canvas.save();
-        canvas.translate(tangent.position.dx, tangent.position.dy);
-        canvas.rotate(tangent.angle);
-        tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
-        canvas.restore();
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
