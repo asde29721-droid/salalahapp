@@ -285,7 +285,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  // الزر الأول (على اليمين في العربية)
+                  // صلالة شات على اليمين
                   GestureDetector(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const SalalahChatScreen())),
                     child: Container(
@@ -294,7 +294,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: const Text('صلالة شات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF25D366))),
                     ),
                   ),
-                  // الزر الثاني (على الشمال في العربية)
+                  // صلالة للمحاسبة على الشمال
                   GestureDetector(
                     onTap: _handleSecretTap,
                     child: Container(
@@ -360,11 +360,15 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
             if (_isYoutubeOpen)
               Container(
                 height: 250, color: Colors.black,
-                child: Stack(
-                  children: [
-                    WebViewWidget(controller: _youtubeController),
-                    Positioned(top: 5, left: 5, child: CircleAvatar(backgroundColor: Colors.black54, child: IconButton(icon: const Icon(Icons.close, color: Colors.white), onPressed: () => setState(() => _isYoutubeOpen = false)))),
-                  ],
+                // هذا هو الحل: إجبار اليوتيوب على الاتجاه الإنجليزي
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Stack(
+                    children: [
+                      WebViewWidget(controller: _youtubeController),
+                      Positioned(top: 5, left: 5, child: CircleAvatar(backgroundColor: Colors.black54, child: IconButton(icon: const Icon(Icons.close, color: Colors.white), onPressed: () => setState(() => _isYoutubeOpen = false)))),
+                    ],
+                  ),
                 ),
               ),
             Expanded(
@@ -396,7 +400,7 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
             ),
           ],
         ),
-        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat, // الزر على الشمال في الوضع العربي
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         floatingActionButton: FloatingActionButton(
           backgroundColor: const Color(0xFF25D366),
           onPressed: () {},
@@ -530,7 +534,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 }
 
-// شاشة الأخبار (8 مصادر)
 class NewsScreen extends StatelessWidget {
   const NewsScreen({super.key});
 
@@ -549,36 +552,24 @@ class NewsScreen extends StatelessWidget {
             labelColor: Color(0xFFD4AF37),
             unselectedLabelColor: Colors.white70,
             tabs: [
-              Tab(text: 'الجزيرة'),
-              Tab(text: 'العربية'),
-              Tab(text: 'BBC عربي'),
-              Tab(text: 'رويترز'),
-              Tab(text: 'سكاي نيوز'),
-              Tab(text: 'CNN'),
-              Tab(text: 'BBC'),
-              Tab(text: 'Al Jazeera'),
+              Tab(text: 'الجزيرة'), Tab(text: 'العربية'), Tab(text: 'BBC عربي'), Tab(text: 'رويترز'),
+              Tab(text: 'سكاي نيوز'), Tab(text: 'CNN'), Tab(text: 'BBC'), Tab(text: 'Al Jazeera'),
             ],
           ),
         ),
         body: Column(
           children: [
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              color: Colors.red[900],
+              width: double.infinity, padding: const EdgeInsets.all(10), color: Colors.red[900],
               child: const Text('عاجل: متابعة مستمرة لأهم الأحداث والتطورات العالمية...', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             ),
             const Expanded(
               child: TabBarView(
                 children: [
-                  NewsWebView(url: 'https://www.aljazeera.net'),
-                  NewsWebView(url: 'https://www.alarabiya.net'),
-                  NewsWebView(url: 'https://www.bbc.com/arabic'),
-                  NewsWebView(url: 'https://www.reuters.com/ar/'),
-                  NewsWebView(url: 'https://www.skynewsarabia.com'),
-                  NewsWebView(url: 'https://edition.cnn.com'),
-                  NewsWebView(url: 'https://www.bbc.com/news'),
-                  NewsWebView(url: 'https://www.aljazeera.com'),
+                  NewsWebView(url: 'https://www.aljazeera.net'), NewsWebView(url: 'https://www.alarabiya.net'),
+                  NewsWebView(url: 'https://www.bbc.com/arabic'), NewsWebView(url: 'https://www.reuters.com/ar/'),
+                  NewsWebView(url: 'https://www.skynewsarabia.com'), NewsWebView(url: 'https://edition.cnn.com'),
+                  NewsWebView(url: 'https://www.bbc.com/news'), NewsWebView(url: 'https://www.aljazeera.com'),
                 ],
               ),
             ),
