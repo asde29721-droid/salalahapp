@@ -359,16 +359,32 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
           children: [
             if (_isYoutubeOpen)
               Container(
-                height: 250, color: Colors.black,
-                // هذا هو الحل: إجبار اليوتيوب على الاتجاه الإنجليزي
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Stack(
-                    children: [
-                      WebViewWidget(controller: _youtubeController),
-                      Positioned(top: 5, left: 5, child: CircleAvatar(backgroundColor: Colors.black54, child: IconButton(icon: const Icon(Icons.close, color: Colors.white), onPressed: () => setState(() => _isYoutubeOpen = false)))),
-                    ],
-                  ),
+                height: 280, // زيادة الارتفاع قليلاً
+                color: Colors.black,
+                child: Column(
+                  children: [
+                    // شريط علوي مخصص لزر الإغلاق عشان ما يتداخل مع البحث
+                    Container(
+                      height: 40,
+                      color: Colors.black,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.close, color: Colors.white),
+                            onPressed: () => setState(() => _isYoutubeOpen = false),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // اليوتيوب
+                    Expanded(
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: WebViewWidget(controller: _youtubeController),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             Expanded(
