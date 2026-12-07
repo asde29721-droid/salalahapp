@@ -285,20 +285,22 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  GestureDetector(
-                    onTap: _handleSecretTap,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                      decoration: BoxDecoration(border: Border.all(color: const Color(0xFFD4AF37), width: 1.5), borderRadius: BorderRadius.circular(15)),
-                      child: const Text('صلالة للمحاسبة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
-                    ),
-                  ),
+                  // الزر الأول (على اليمين في العربية)
                   GestureDetector(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const SalalahChatScreen())),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                       decoration: BoxDecoration(border: Border.all(color: const Color(0xFF25D366), width: 1.5), borderRadius: BorderRadius.circular(15)),
                       child: const Text('صلالة شات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF25D366))),
+                    ),
+                  ),
+                  // الزر الثاني (على الشمال في العربية)
+                  GestureDetector(
+                    onTap: _handleSecretTap,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      decoration: BoxDecoration(border: Border.all(color: const Color(0xFFD4AF37), width: 1.5), borderRadius: BorderRadius.circular(15)),
+                      child: const Text('صلالة للمحاسبة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
                     ),
                   ),
                 ],
@@ -528,14 +530,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 }
 
-// شاشة الأخبار الجديدة
+// شاشة الأخبار (8 مصادر)
 class NewsScreen extends StatelessWidget {
   const NewsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 4,
+      length: 8,
       child: Scaffold(
         backgroundColor: const Color(0xFF0A0A0C),
         appBar: AppBar(
@@ -549,30 +551,34 @@ class NewsScreen extends StatelessWidget {
             tabs: [
               Tab(text: 'الجزيرة'),
               Tab(text: 'العربية'),
-              Tab(text: 'BBC'),
+              Tab(text: 'BBC عربي'),
               Tab(text: 'رويترز'),
+              Tab(text: 'سكاي نيوز'),
+              Tab(text: 'CNN'),
+              Tab(text: 'BBC'),
+              Tab(text: 'Al Jazeera'),
             ],
           ),
         ),
         body: Column(
           children: [
-            // شريط الأخبار العاجلة
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               color: Colors.red[900],
-              child: const Text(
-                'عاجل: متابعة مستمرة لأهم الأحداث والتطورات العالمية...',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-              ),
+              child: const Text('عاجل: متابعة مستمرة لأهم الأحداث والتطورات العالمية...', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             ),
             const Expanded(
               child: TabBarView(
                 children: [
-                  NewsList(source: 'الجزيرة'),
-                  NewsList(source: 'العربية'),
-                  NewsList(source: 'BBC'),
-                  NewsList(source: 'رويترز'),
+                  NewsWebView(url: 'https://www.aljazeera.net'),
+                  NewsWebView(url: 'https://www.alarabiya.net'),
+                  NewsWebView(url: 'https://www.bbc.com/arabic'),
+                  NewsWebView(url: 'https://www.reuters.com/ar/'),
+                  NewsWebView(url: 'https://www.skynewsarabia.com'),
+                  NewsWebView(url: 'https://edition.cnn.com'),
+                  NewsWebView(url: 'https://www.bbc.com/news'),
+                  NewsWebView(url: 'https://www.aljazeera.com'),
                 ],
               ),
             ),
@@ -583,27 +589,24 @@ class NewsScreen extends StatelessWidget {
   }
 }
 
-class NewsList extends StatelessWidget {
-  final String source;
-  const NewsList({super.key, required this.source});
+class NewsWebView extends StatefulWidget {
+  final String url;
+  const NewsWebView({super.key, required this.url});
+  @override
+  State<NewsWebView> createState() => _NewsWebViewState();
+}
 
+class _NewsWebViewState extends State<NewsWebView> {
+  late WebViewController _controller;
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..loadRequest(Uri.parse(widget.url));
+  }
   @override
   Widget build(BuildContext context) {
-    // بيانات تجريبية (لأن جلب الأخبار الحقيقية يتطلب سيرفر أو مكتبة RSS)
-    return ListView.builder(
-      padding: const EdgeInsets.all(10),
-      itemCount: 5,
-      itemBuilder: (context, index) {
-        return Card(
-          color: const Color(0xFF141418),
-          child: ListTile(
-            leading: const Icon(Icons.article, color: Color(0xFFD4AF37)),
-            title: Text('خبر عاجل من $source رقم ${index + 1}', style: const TextStyle(color: Colors.white)),
-            subtitle: const Text('اضغط لقراءة التفاصيل...', style: TextStyle(color: Colors.grey)),
-            onTap: () {},
-          ),
-        );
-      },
-    );
+    return WebViewWidget(controller: _controller);
   }
 }
