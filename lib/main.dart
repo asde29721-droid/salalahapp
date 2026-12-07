@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:flutter_contacts/flutter_contacts.dart';
 import 'dart:async';
 import 'firebase_options.dart';
 
@@ -60,9 +61,279 @@ class AuthGate extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37))));
         }
-        if (snapshot.hasData) return const HomeScreen();
-        return const LoginScreen();
+        final user = snapshot.data;
+        if (user == null) return const LoginScreen();
+        if (!user.emailVerified) return const VerifyEmailScreen();
+        return const PhoneSetupGate();
       },
+    );
+  }
+}
+
+/// بوابة التأكد من أن المستخدم ربط رقم هاتفه بحسابه (حتى لو دخل بجوجل)
+class PhoneSetupGate extends StatefulWidget {
+  const PhoneSetupGate({super.key});
+  @override
+  State<PhoneSetupGate> createState() => _PhoneSetupGateState();
+}
+
+class _PhoneSetupGateState extends State<PhoneSetupGate> {
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  String _countryCode = '+967';
+  bool _saving = false;
+
+  final List> _codes = const [
+    {'code': '+967', 'label': '🇾🇪 +967'},
+    {'code': '+968', 'label': '🇴🇲 +968'},
+    {'code': '+966', 'label': '🇸🇦 +966'},
+    {'code': '+971', 'label': '🇦🇪 +971'},
+    {'code': '+974', 'label': '🇶🇦 +974'},
+    {'code': '+965', 'label': '🇰🇼 +965'},
+    {'code': '+20', 'label': '🇪🇬 +20'},
+    {'code': '+60', 'label': '🇲🇾 +60'},
+  ];
+
+  String _cleanDigits(String raw) => raw.replaceAll(RegExp(r'[^0-9]'), '');
+
+  Future<void> _savePhoneProfile() async {
+    final user = FirebaseAuth.instance.currentUser!;
+    final localDigits = _cleanDigits(_phoneCtrl.text.trim());
+    if (localDigits.length < 7) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الرجاء إدخال رقم هاتف صحيح'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    final codeDigits = _cleanDigits(_countryCode);
+    final noLeadingZero = localDigits.startsWith('0') ? localDigits.substring(1) : localDigits;
+    final fullPhone = '+$codeDigits$noLeadingZero';
+    final displayName = _nameCtrl.text.trim().isNotEmpty
+        ? _nameCtrl.text.trim()
+        : (user.displayName ?? user.email?.split('@').first ?? 'مستخدم صلالة');
+
+    await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+      'uid': user.uid,
+      'email': user.email ?? '',
+      'name': displayName,
+      'phone': fullPhone,
+      'localPhone': noLeadingZero,
+      'photoUrl': user.photoURL ?? '',
+      'isOnline': true,
+      'lastSeen': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    if (mounted) setState(() => _saving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser!;
+    return StreamBuilder<DocumentSnapshot>(
+      stream: FirebaseFirestore.instance.collection('users').doc(user.uid).snapshots(),
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37))));
+        }
+        final data = snap.data?.data() as Map<String, dynamic>?;
+        final hasPhone = data != null && (data['phone'] ?? '').toString().isNotEmpty;
+        if (hasPhone) return const HomeScreen();
+
+        if (_nameCtrl.text.isEmpty && (user.displayName ?? '').isNotEmpty) {
+          _nameCtrl.text = user.displayName!;
+        }
+
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              title: const Text('إكمال بيانات الحساب', style: TextStyle(color: Color(0xFFD4AF37))),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.logout, color: Colors.white54),
+                  onPressed: () async {
+                    await FirebaseAuth.instance.signOut();
+                    await GoogleSignIn().signOut();
+                  },
+                ),
+              ],
+            ),
+            body: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    const Icon(Icons.phone_android, size: 64, color: Color(0xFFD4AF37)),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'اربط رقم جوالك ليتعرف عليك أصدقاؤك في جهات الاتصال',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 16, color: Colors.white),
+                    ),
+                    const SizedBox(height: 24),
+                    TextField(
+                      controller: _nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'الاسم الظاهر للآخرين',
+                        labelStyle: TextStyle(color: Colors.white70),
+                        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _phoneCtrl,
+                            keyboardType: TextInputType.phone,
+                            textDirection: TextDirection.ltr,
+                            decoration: const InputDecoration(
+                              labelText: 'رقم الجوال',
+                              hintText: '77XXXXXXX',
+                              labelStyle: TextStyle(color: Colors.white70),
+                              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        DropdownButton<String>(
+                          value: _countryCode,
+                          dropdownColor: const Color(0xFF141418),
+                          items: _codes.map((c) => DropdownMenuItem(value: c['code'], child: Text(c['label']!))).toList(),
+                          onChanged: (val) {
+                            if (val != null) setState(() => _countryCode = val);
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 30),
+                    _saving
+                        ? const CircularProgressIndicator(color: Color(0xFFD4AF37))
+                        : ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFD4AF37),
+                              foregroundColor: Colors.black,
+                              minimumSize: const Size(double.infinity, 50),
+                            ),
+                            onPressed: _savePhoneProfile,
+                            child: const Text('حفظ ومتابعة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// شاشة التحقق عبر الرابط المرسل إلى البريد الإلكتروني
+class VerifyEmailScreen extends StatefulWidget {
+  const VerifyEmailScreen({super.key});
+  @override
+  State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
+}
+
+class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
+  bool _checking = false;
+  bool _sending = false;
+
+  Future<void> _checkVerified() async {
+    setState(() => _checking = true);
+    try {
+      await FirebaseAuth.instance.currentUser?.reload();
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null && user.emailVerified) {
+        if (!mounted) return;
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PhoneSetupGate()));
+      } else {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لم يتم تأكيد الرابط بعد؛ افتح بريدك واضغط على رابط التفعيل أولاً'), backgroundColor: Colors.orange),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _resendEmail() async {
+    setState(() => _sending = true);
+    try {
+      await FirebaseAuth.instance.currentUser?.sendEmailVerification();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم إرسال رابط التفعيل إلى بريدك الإلكتروني بنجاح'), backgroundColor: Colors.green),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final email = FirebaseAuth.instance.currentUser?.email ?? '';
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout, color: Colors.white54),
+              onPressed: () async {
+                await FirebaseAuth.instance.signOut();
+              },
+            )
+          ],
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.mark_email_unread_outlined, size: 80, color: Color(0xFFD4AF37)),
+                const SizedBox(height: 20),
+                const Text('تأكيد البريد الإلكتروني', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
+                const SizedBox(height: 12),
+                Text(
+                  'أرسلنا رابط تفعيل رسمي إلى بريدك:\n$email\n\nافتح الرسالة في Gmail واضغط على الرابط ثم عد واضغط زر التأكيد أدناه.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 15, height: 1.6),
+                ),
+                const SizedBox(height: 30),
+                _checking
+                    ? const CircularProgressIndicator(color: Color(0xFFD4AF37))
+                    : ElevatedButton.icon(
+                        icon: const Icon(Icons.check_circle_outline),
+                        label: const Text('تم التأكيد، ادخل الآن', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFD4AF37),
+                          foregroundColor: Colors.black,
+                          minimumSize: const Size(double.infinity, 50),
+                        ),
+                        onPressed: _checkVerified,
+                      ),
+                const SizedBox(height: 14),
+                TextButton(
+                  onPressed: _sending ? null : _resendEmail,
+                  child: Text(_sending ? 'جاري الإرسال...' : 'إعادة إرسال رابط التفعيل', style: const TextStyle(color: Color(0xFFD4AF37))),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -74,59 +345,114 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passController = TextEditingController();
   final GoogleSignIn _googleSignIn = GoogleSignIn(scopes: ['email', 'profile']);
-  bool _isLoading = false;
 
-  void _showError(String msg) {
+  bool _isRegisterMode = false;
+  bool _isLoading = false;
+  String _countryCode = '+967';
+
+  final List> _codes = const [
+    {'code': '+967', 'label': '🇾🇪 +967'},
+    {'code': '+968', 'label': '🇴🇲 +968'},
+    {'code': '+966', 'label': '🇸🇦 +966'},
+    {'code': '+971', 'label': '🇦🇪 +971'},
+    {'code': '+974', 'label': '🇶🇦 +974'},
+    {'code': '+965', 'label': '🇰🇼 +965'},
+    {'code': '+20', 'label': '🇪🇬 +20'},
+    {'code': '+60', 'label': '🇲🇾 +60'},
+  ];
+
+  String _cleanDigits(String raw) => raw.replaceAll(RegExp(r'[^0-9]'), '');
+
+  void _showMsg(String msg, {Color color = Colors.red}) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: Colors.red, duration: const Duration(seconds: 5)),
+      SnackBar(content: Text(msg), backgroundColor: color, duration: const Duration(seconds: 5)),
     );
   }
 
-  Future<void> _saveUserToFirestore(User user) async {
-    await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-      'uid': user.uid,
-      'email': user.email ?? '',
-      'name': user.displayName ?? (user.email?.split('@').first ?? 'مستخدم صلالة'),
-      'photoUrl': user.photoURL ?? '',
-      'isOnline': true,
-      'lastSeen': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+  Future<void> _resetPassword() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      return _showMsg('اكتب بريدك الإلكتروني أولاً ثم اضغط نسيت كلمة المرور');
+    }
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      if (mounted) _showMsg('تم إرسال رابط تغيير كلمة المرور إلى بريدك الإلكتروني ($email)', color: Colors.green);
+    } catch (e) {
+      if (mounted) _showMsg('خطأ في استعادة كلمة المرور: $e');
+    }
   }
 
-  void _login() async {
+  Future<void> _login() async {
     if (_emailController.text.trim().isEmpty || _passController.text.trim().isEmpty) {
-      return _showError('الرجاء إدخال البريد وكلمة المرور');
+      return _showMsg('الرجاء إدخال البريد الإلكتروني وكلمة المرور');
     }
     setState(() => _isLoading = true);
     try {
-      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passController.text.trim(),
       );
-      if (cred.user != null) await _saveUserToFirestore(cred.user!);
-    } catch (e) {
-      if (mounted) _showError('خطأ في الدخول: $e');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        if (e.code == 'invalid-credential' || e.code == 'wrong-password' || e.code == 'user-not-found') {
+          _showMsg('البريد أو كلمة المرور غير صحيحة؛ إذا لم تنشئ حساباً اختر (إنشاء حساب جديد) أو اضغط (نسيت كلمة المرور)');
+        } else {
+          _showMsg('خطأ: ${e.message}');
+        }
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _register() async {
-    if (_emailController.text.trim().isEmpty || _passController.text.trim().isEmpty) {
-      return _showError('الرجاء إدخال البريد وكلمة المرور');
+  Future<void> _register() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final pass = _passController.text.trim();
+    final localDigits = _cleanDigits(_phoneController.text.trim());
+
+    if (name.isEmpty || email.isEmpty || pass.length < 6 || localDigits.length < 7) {
+      return _showMsg('يرجى إدخال الاسم، رقم الجوال، البريد، وكلمة مرور من 6 أحرف/أرقام على الأقل');
     }
+
     setState(() => _isLoading = true);
     try {
-      final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passController.text.trim(),
-      );
-      if (cred.user != null) await _saveUserToFirestore(cred.user!);
-    } catch (e) {
-      if (mounted) _showError('خطأ في إنشاء الحساب: $e');
+      final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(email: email, password: pass);
+      final user = cred.user!;
+      await user.updateDisplayName(name);
+
+      final codeDigits = _cleanDigits(_countryCode);
+      final noLeadingZero = localDigits.startsWith('0') ? localDigits.substring(1) : localDigits;
+      final fullPhone = '+$codeDigits$noLeadingZero';
+
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'uid': user.uid,
+        'email': email,
+        'name': name,
+        'phone': fullPhone,
+        'localPhone': noLeadingZero,
+        'photoUrl': '',
+        'isOnline': true,
+        'lastSeen': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      await user.sendEmailVerification();
+      if (mounted) {
+        _showMsg('تم إنشاء الحساب وإرسال رابط التفعيل إلى بريدك الإلكتروني', color: Colors.green);
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        if (e.code == 'email-already-in-use') {
+          _showMsg('هذا البريد مسجل مسبقاً؛ بدّل إلى (تسجيل الدخول) أو اضغط (نسيت كلمة المرور)');
+        } else {
+          _showMsg('خطأ في التسجيل: ${e.message}');
+        }
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -146,15 +472,13 @@ class _LoginScreenState extends State<LoginScreen> {
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
-      final userCred = await FirebaseAuth.instance.signInWithCredential(credential);
-      if (userCred.user != null) await _saveUserToFirestore(userCred.user!);
+      await FirebaseAuth.instance.signInWithCredential(credential);
     } catch (e) {
       if (mounted) {
-        final errStr = e.toString();
-        if (errStr.contains('ApiException: 10')) {
-          _showError('تأكد من إضافة بصمة SHA-1 في إعدادات Firebase ثم أعد المحاولة');
+        if (e.toString().contains('ApiException: 10')) {
+          _showMsg('يرجى إضافة بصمة SHA-1 في إعدادات Firebase لتفعيل دخول جوجل');
         } else {
-          _showError('خطأ في الدخول بجوجل: $e');
+          _showMsg('خطأ في جوجل: $e');
         }
       }
     } finally {
@@ -164,66 +488,145 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text("صلالة للمحاسبة والشات", style: GoogleFonts.cairo(fontSize: 26, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37))),
-              const SizedBox(height: 20),
-              const Icon(Icons.diamond_outlined, size: 60, color: Color(0xFFD4AF37)),
-              const SizedBox(height: 30),
-              TextField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'البريد الإلكتروني',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
-                ),
-                style: const TextStyle(color: Colors.white),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _passController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'كلمة المرور',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
-                ),
-                style: const TextStyle(color: Colors.white),
-              ),
-              const SizedBox(height: 20),
-              _isLoading
-                  ? const CircularProgressIndicator(color: Color(0xFFD4AF37))
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
-                          onPressed: _login,
-                          child: const Text('دخول'),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(22.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text("صلالة للمحاسبة والشات", style: GoogleFonts.cairo(fontSize: 26, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37))),
+                const SizedBox(height: 14),
+                const Icon(Icons.diamond_outlined, size: 55, color: Color(0xFFD4AF37)),
+                const SizedBox(height: 20),
+                // أزرار التبديل بين الدخول والتسجيل الجديد
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: !_isRegisterMode ? const Color(0xFFD4AF37) : Colors.transparent,
+                          foregroundColor: !_isRegisterMode ? Colors.black : const Color(0xFFD4AF37),
+                          side: const BorderSide(color: Color(0xFFD4AF37)),
                         ),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.transparent, side: const BorderSide(color: Color(0xFFD4AF37))),
-                          onPressed: _register,
-                          child: const Text('حساب جديد', style: TextStyle(color: Color(0xFFD4AF37))),
-                        ),
-                      ],
+                        onPressed: () => setState(() => _isRegisterMode = false),
+                        child: const Text('تسجيل الدخول', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
                     ),
-              const SizedBox(height: 20),
-              const Text("أو", style: TextStyle(color: Colors.white54)),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.g_mobiledata, size: 32, color: Colors.blue),
-                label: const Text('تسجيل الدخول السريع بجوجل', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.white, minimumSize: const Size(double.infinity, 52)),
-                onPressed: _isLoading ? null : _signInWithGoogle,
-              ),
-            ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _isRegisterMode ? const Color(0xFFD4AF37) : Colors.transparent,
+                          foregroundColor: _isRegisterMode ? Colors.black : const Color(0xFFD4AF37),
+                          side: const BorderSide(color: Color(0xFFD4AF37)),
+                        ),
+                        onPressed: () => setState(() => _isRegisterMode = true),
+                        child: const Text('حساب جديد', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                if (_isRegisterMode) ...[
+                  TextField(
+                    controller: _nameController,
+                    decoration: const InputDecoration(
+                      labelText: 'الاسم الكامل',
+                      labelStyle: TextStyle(color: Colors.white70),
+                      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
+                    ),
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                          textDirection: TextDirection.ltr,
+                          decoration: const InputDecoration(
+                            labelText: 'رقم الجوال (لجهات الاتصال)',
+                            hintText: '77XXXXXXX',
+                            labelStyle: TextStyle(color: Colors.white70),
+                            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
+                          ),
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      DropdownButton<String>(
+                        value: _countryCode,
+                        dropdownColor: const Color(0xFF141418),
+                        items: _codes.map((c) => DropdownMenuItem(value: c['code'], child: Text(c['label']!))).toList(),
+                        onChanged: (val) {
+                          if (val != null) setState(() => _countryCode = val);
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                TextField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'البريد الإلكتروني',
+                    labelStyle: TextStyle(color: Colors.white70),
+                    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
+                  ),
+                  style: const TextStyle(color: Colors.white),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _passController,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور',
+                    labelStyle: TextStyle(color: Colors.white70),
+                    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
+                  ),
+                  style: const TextStyle(color: Colors.white),
+                ),
+                if (!_isRegisterMode)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _resetPassword,
+                      child: const Text('نسيت كلمة المرور؟', style: TextStyle(color: Color(0xFFD4AF37), fontSize: 13)),
+                    ),
+                  )
+                else
+                  const SizedBox(height: 20),
+                _isLoading
+                    ? const CircularProgressIndicator(color: Color(0xFFD4AF37))
+                    : ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFD4AF37),
+                          foregroundColor: Colors.black,
+                          minimumSize: const Size(double.infinity, 50),
+                        ),
+                        onPressed: _isRegisterMode ? _register : _login,
+                        child: Text(
+                          _isRegisterMode ? 'تسجيل وإرسال رابط التفعيل للبريد' : 'دخول',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        ),
+                      ),
+                const SizedBox(height: 18),
+                const Text("أو", style: TextStyle(color: Colors.white54)),
+                const SizedBox(height: 18),
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.g_mobiledata, size: 32, color: Colors.blue),
+                  label: const Text('الدخول السريع بحساب جوجل', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.white, minimumSize: const Size(double.infinity, 50)),
+                  onPressed: _isLoading ? null : _signInWithGoogle,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -240,22 +643,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _tapCount = 0;
   DateTime? _lastTapTime;
-
-  @override
-  void initState() {
-    super.initState();
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'uid': user.uid,
-        'email': user.email ?? '',
-        'name': user.displayName ?? (user.email?.split('@').first ?? 'مستخدم صلالة'),
-        'photoUrl': user.photoURL ?? '',
-        'isOnline': true,
-        'lastSeen': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    }
-  }
 
   void _handleSecretTap() {
     final now = DateTime.now();
@@ -311,10 +698,7 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Text(
-          user?.displayName ?? user?.email ?? '',
-          style: const TextStyle(fontSize: 14, color: Color(0xFFD4AF37)),
-        ),
+        title: Text(user?.displayName ?? user?.email ?? '', style: const TextStyle(fontSize: 14, color: Color(0xFFD4AF37))),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout, color: Colors.white54),
@@ -380,6 +764,7 @@ class SalalahChatScreen extends StatefulWidget {
 class _SalalahChatScreenState extends State<SalalahChatScreen> {
   bool _isYoutubeOpen = false;
   late WebViewController _youtubeController;
+  Map<String, String> _phoneToContactName = {};
 
   @override
   void initState() {
@@ -387,6 +772,31 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
     _youtubeController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..loadRequest(Uri.parse('https://m.youtube.com'));
+    _syncDeviceContacts();
+  }
+
+  String _normalizeLastDigits(String raw) {
+    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length >= 9) return digits.substring(digits.length - 9);
+    return digits;
+  }
+
+  Future<void> _syncDeviceContacts() async {
+    try {
+      if (await FlutterContacts.requestPermission(readonly: true)) {
+        final contacts = await FlutterContacts.getContacts(withProperties: true);
+        final Map<String, String> map = {};
+        for (final c in contacts) {
+          for (final p in c.phones) {
+            final key = _normalizeLastDigits(p.number);
+            if (key.length >= 7 && c.displayName.isNotEmpty) {
+              map[key] = c.displayName;
+            }
+          }
+        }
+        if (mounted) setState(() => _phoneToContactName = map);
+      }
+    } catch (_) {}
   }
 
   void _launchURL(String url) async {
@@ -394,51 +804,6 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يمكن فتح الرابط')));
     }
-  }
-
-  void _showNewChatByEmailDialog() {
-    final emailCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        title: const Text('بدء محادثة جديدة', style: TextStyle(color: Color(0xFF075E54), fontWeight: FontWeight.bold)),
-        content: TextField(
-          controller: emailCtrl,
-          keyboardType: TextInputType.emailAddress,
-          style: const TextStyle(color: Colors.black),
-          decoration: const InputDecoration(hintText: 'أدخل البريد الإلكتروني للمستخدم'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366)),
-            onPressed: () async {
-              final searchEmail = emailCtrl.text.trim();
-              if (searchEmail.isEmpty) return;
-              final query = await FirebaseFirestore.instance.collection('users').where('email', isEqualTo: searchEmail).get();
-              if (!mounted) return;
-              Navigator.pop(ctx);
-              if (query.docs.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('هذا البريد غير مسجل في صلالة شات بعد')));
-              } else {
-                final doc = query.docs.first;
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ChatRoomScreen(
-                      receiverEmail: doc['name'] ?? doc['email'],
-                      receiverId: doc.id,
-                    ),
-                  ),
-                );
-              }
-            },
-            child: const Text('بدء الدردشة', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -453,6 +818,7 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
           backgroundColor: const Color(0xFF075E54),
           title: const Text('صلالة شات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           actions: [
+            IconButton(icon: const Icon(Icons.sync, color: Colors.white), tooltip: 'تحديث جهات الاتصال', onPressed: _syncDeviceContacts),
             IconButton(icon: const Icon(Icons.public, color: Colors.white), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NewsScreen()))),
             IconButton(icon: const Icon(Icons.play_circle_fill, color: Colors.white), onPressed: () => setState(() => _isYoutubeOpen = !_isYoutubeOpen)),
             IconButton(icon: const Icon(Icons.facebook, color: Colors.white), onPressed: () => _launchURL('https://www.facebook.com/share/1AMaQVxWKz/')),
@@ -504,19 +870,36 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
                     separatorBuilder: (_, __) => const Divider(height: 1, indent: 70),
                     itemBuilder: (context, index) {
                       final data = users[index].data() as Map<String, dynamic>;
-                      final email = data['email'] ?? 'مستخدم غير معروف';
-                      final name = (data['name'] != null && data['name'].toString().isNotEmpty) ? data['name'] : email;
-                      final photoUrl = data['photoUrl'] ?? '';
+                      final phone = (data['phone'] ?? '').toString();
+                      final normKey = _normalizeLastDigits(phone);
+                      // الأولوية للاسم المحفوظ في جهات اتصال جوالك، ثم الاسم المسجل في التطبيق
+                      final contactName = _phoneToContactName[normKey];
+                      final displayName = contactName ?? (data['name'] ?? data['email'] ?? 'مستخدم');
+                      final subtitleText = phone.isNotEmpty ? phone : (data['email'] ?? '');
+                      final photoUrl = (data['photoUrl'] ?? '').toString();
 
                       return ListTile(
                         leading: CircleAvatar(
                           backgroundColor: const Color(0xFF075E54),
                           backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-                          child: photoUrl.isEmpty ? Text(name[0].toUpperCase(), style: const TextStyle(color: Colors.white)) : null,
+                          child: photoUrl.isEmpty ? Text(displayName[0].toUpperCase(), style: const TextStyle(color: Colors.white)) : null,
                         ),
-                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
-                        subtitle: Text(email, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => ChatRoomScreen(receiverEmail: name, receiverId: users[index].id))),
+                        title: Row(
+                          children: [
+                            Expanded(child: Text(displayName, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87))),
+                            if (contactName != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(color: const Color(0xFF25D366).withOpacity(0.15), borderRadius: BorderRadius.circular(8)),
+                                child: const Text('جهة اتصال', style: TextStyle(fontSize: 10, color: Color(0xFF075E54), fontWeight: FontWeight.bold)),
+                              ),
+                          ],
+                        ),
+                        subtitle: Text(subtitleText, textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => ChatRoomScreen(receiverEmail: displayName, receiverId: users[index].id)),
+                        ),
                       );
                     },
                   );
@@ -528,8 +911,8 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
         floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         floatingActionButton: FloatingActionButton(
           backgroundColor: const Color(0xFF25D366),
-          onPressed: _showNewChatByEmailDialog,
-          child: const Icon(Icons.chat, color: Colors.white),
+          onPressed: _syncDeviceContacts,
+          child: const Icon(Icons.contacts, color: Colors.white),
         ),
         bottomNavigationBar: BottomNavigationBar(
           backgroundColor: Colors.white,
