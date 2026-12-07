@@ -54,17 +54,17 @@ jobs:
         }
         EOF
         
-    - name: Generate Dummy Keystore
+    - name: Fix Gradle and Firebase Plugin
       run: |
-        mkdir -p ~/.android
-        keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-        
-    - name: Show SHA-1 Fingerprint Clearly
-      run: |
-        echo "=================================================="
-        echo "👇 انسخ الكود اللي تحت هذا السطر بالضبط 👇"
-        keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep "SHA1:"
-        echo "=================================================="
+        # إصلاح ملف settings.gradle لإضافة إضافة جوجل بشكل صحيح
+        sed -i '/plugins {/a \    id "com.google.gms.google-services" version "4.4.1" apply false' android/settings.gradle
+        # إصلاح ملف build.gradle للتطبيق
+        sed -i '/plugins {/a \    id "com.google.gms.google-services"' android/app/build.gradle
+        # إضافة صلاحية الإنترنت
+        sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+        # إيقاف تصغير الكود (لتجنب الشاشة البيضاء)
+        sed -i 's/minifyEnabled true/minifyEnabled false/' android/app/build.gradle
+        sed -i 's/shrinkResources true/shrinkResources false/' android/app/build.gradle
         
     - name: Install dependencies
       run: flutter pub get
