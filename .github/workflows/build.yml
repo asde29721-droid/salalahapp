@@ -54,8 +54,10 @@ jobs:
         }
         EOF
         
-        # إضافة صلاحية الإنترنت
-        sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+    - name: Get SHA-1 Fingerprint
+      run: |
+        cd android
+        ./gradlew signingReport | grep "SHA1:" | head -1
         
     - name: Install dependencies
       run: flutter pub get
