@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "348463897192-2sn1pqsj8tr57ig4cu8qsu4unjel82si.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.salalah.salalahap",
+            "certificate_hash": "ef085cf5c1e73ca0ea01b422b726fb59f5b0100a"
+          }
+        },
+        {
           "client_id": "348463897192-3nroqrtcjnu42scvt3ns8qo3720damrh.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
