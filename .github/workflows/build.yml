@@ -56,19 +56,23 @@ jobs:
         
     - name: Fix Gradle and Firebase Plugin
       run: |
-        # نسخ ملف فايربيس إلى مجلد الأندرويد (هذا هو السطر اللي كان ناقص)
+        # 1. نسخ ملف فايربيس
         cp google-services.json android/app/google-services.json
         
-        # إصلاح ملف settings.gradle لإضافة إضافة جوجل بشكل صحيح
+        # 2. قراءة اسم الحزمة من ملف فايربيس وإجبار التطبيق على استخدامه
+        PACKAGE_NAME=$(grep -o '"package_name": "[^"]*"' google-services.json | head -1 | cut -d'"' -f4)
+        sed -i "s/applicationId \".*\"/applicationId \"$PACKAGE_NAME\"/" android/app/build.gradle
+        
+        # 3. إصلاح ملف settings.gradle لإضافة إضافة جوجل بشكل صحيح
         sed -i '/plugins {/a \    id "com.google.gms.google-services" version "4.4.1" apply false' android/settings.gradle
         
-        # إصلاح ملف build.gradle للتطبيق
+        # 4. إصلاح ملف build.gradle للتطبيق
         sed -i '/plugins {/a \    id "com.google.gms.google-services"' android/app/build.gradle
         
-        # إضافة صلاحية الإنترنت
+        # 5. إضافة صلاحية الإنترنت
         sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
         
-        # إيقاف تصغير الكود (لتجنب الشاشة البيضاء)
+        # 6. إيقاف تصغير الكود (لتجنب الشاشة البيضاء)
         sed -i 's/minifyEnabled true/minifyEnabled false/' android/app/build.gradle
         sed -i 's/shrinkResources true/shrinkResources false/' android/app/build.gradle
         
