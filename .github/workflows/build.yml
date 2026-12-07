@@ -65,10 +65,14 @@ jobs:
         sed -i 's/minifyEnabled true/minifyEnabled false/' android/app/build.gradle
         sed -i 's/shrinkResources true/shrinkResources false/' android/app/build.gradle
         
-    - name: Show SHA-1 Fingerprint
+    - name: Generate Dummy Keystore and Show SHA-1
       run: |
-        cd android
-        ./gradlew signingReport | grep "SHA1:"
+        mkdir -p ~/.android
+        keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+        echo "=================================================="
+        echo "👇 انسخ الكود اللي تحت هذا السطر بالضبط 👇"
+        keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep "SHA1:"
+        echo "=================================================="
         
     - name: Install dependencies
       run: flutter pub get
