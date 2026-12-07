@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -12,24 +13,13 @@ import 'firebase_options.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     runApp(const SalalahApp());
   } catch (e, stack) {
     runApp(MaterialApp(
       home: Scaffold(
         backgroundColor: Colors.white,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Text(
-              'خطأ في التشغيل:\n$e\n\n$stack',
-              style: const TextStyle(color: Colors.red, fontSize: 14),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
+        body: Center(child: Text('خطأ في التشغيل:\n$e', style: const TextStyle(color: Colors.red))),
       ),
     ));
   }
@@ -43,6 +33,12 @@ class SalalahApp extends StatelessWidget {
     return MaterialApp(
       title: 'صلالة',
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('ar'), Locale('en')],
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF0A0A0C),
@@ -64,9 +60,7 @@ class AuthGate extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37))));
         }
-        if (snapshot.hasData) {
-          return const HomeScreen();
-        }
+        if (snapshot.hasData) return const HomeScreen();
         return const LoginScreen();
       },
     );
@@ -75,7 +69,6 @@ class AuthGate extends StatelessWidget {
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
-
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -84,34 +77,48 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passController = TextEditingController();
   final GoogleSignIn _googleSignIn = GoogleSignIn();
+  bool _isLoading = false;
+
+  void _showError(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.red));
+  }
 
   void _login() async {
+    if (_emailController.text.trim().isEmpty || _passController.text.trim().isEmpty) {
+      return _showError('الرجاء إدخال البريد وكلمة المرور');
+    }
+    setState(() => _isLoading = true);
     try {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passController.text.trim(),
       );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
-      }
+      if (mounted) _showError('خطأ: $e');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   void _register() async {
+    if (_emailController.text.trim().isEmpty || _passController.text.trim().isEmpty) {
+      return _showError('الرجاء إدخال البريد وكلمة المرور');
+    }
+    setState(() => _isLoading = true);
     try {
       await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passController.text.trim(),
       );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
-      }
+      if (mounted) _showError('خطأ: $e');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _signInWithGoogle() async {
+    setState(() => _isLoading = true);
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
       if (googleUser == null) return;
@@ -122,9 +129,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       await FirebaseAuth.instance.signInWithCredential(credential);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ في جوجل: $e'), backgroundColor: Colors.red));
-      }
+      if (mounted) _showError('خطأ في جوجل: $e');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -137,11 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                "صلالة للمحاسبة والشات",
-                style: GoogleFonts.cairo(fontSize: 26, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37)),
-                textAlign: TextAlign.center,
-              ),
+              Text("صلالة للمحاسبة والشات", style: GoogleFonts.cairo(fontSize: 26, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37))),
               const SizedBox(height: 20),
               const Icon(Icons.diamond_outlined, size: 60, color: Color(0xFFD4AF37)),
               const SizedBox(height: 30),
@@ -158,21 +161,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: const TextStyle(color: Colors.white),
               ),
               const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
-                    onPressed: _login,
-                    child: const Text('دخول'),
+              _isLoading 
+                ? const CircularProgressIndicator(color: Color(0xFFD4AF37))
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
+                        onPressed: _login,
+                        child: const Text('دخول'),
+                      ),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.transparent, side: const BorderSide(color: Color(0xFFD4AF37))),
+                        onPressed: _register,
+                        child: const Text('حساب جديد', style: TextStyle(color: Color(0xFFD4AF37))),
+                      ),
+                    ],
                   ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.transparent, side: const BorderSide(color: Color(0xFFD4AF37))),
-                    onPressed: _register,
-                    child: const Text('حساب جديد', style: TextStyle(color: Color(0xFFD4AF37))),
-                  ),
-                ],
-              ),
               const SizedBox(height: 20),
               const Text("أو", style: TextStyle(color: Colors.white54)),
               const SizedBox(height: 20),
@@ -180,7 +185,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 icon: const Icon(Icons.g_mobiledata, size: 30, color: Colors.blue),
                 label: const Text('تسجيل الدخول بجوجل', style: TextStyle(color: Colors.black)),
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.white, minimumSize: const Size(double.infinity, 50)),
-                onPressed: _signInWithGoogle,
+                onPressed: _isLoading ? null : _signInWithGoogle,
               ),
             ],
           ),
@@ -192,7 +197,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
-
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -209,46 +213,39 @@ class _HomeScreenState extends State<HomeScreen> {
       _tapCount++;
     }
     _lastTapTime = now;
-
-    if (_tapCount == 5) {
-      _tapCount = 0;
-      _showLoginDialog();
-    }
+    if (_tapCount == 5) { _tapCount = 0; _showLoginDialog(); }
   }
 
   void _showLoginDialog() {
     final TextEditingController userController = TextEditingController();
     final TextEditingController passController = TextEditingController();
-
     showDialog(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: const Color(0xFF141418),
-          shape: RoundedRectangleBorder(side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5), borderRadius: BorderRadius.circular(20)),
-          title: const Text('دخول المطورين', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: userController, decoration: const InputDecoration(labelText: 'اسم المستخدم', labelStyle: TextStyle(color: Colors.white70))),
-              TextField(controller: passController, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'كلمة المرور', labelStyle: TextStyle(color: Colors.white70))),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء', style: TextStyle(color: Colors.redAccent))),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
-              onPressed: () {
-                if (userController.text == 'admin' && passController.text == '7777777777') {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الدخول للوحة التحكم بنجاح!'), backgroundColor: Colors.green));
-                }
-              },
-              child: const Text('دخول'),
-            ),
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF141418),
+        shape: RoundedRectangleBorder(side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5), borderRadius: BorderRadius.circular(20)),
+        title: const Text('دخول المطورين', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: userController, decoration: const InputDecoration(labelText: 'اسم المستخدم', labelStyle: TextStyle(color: Colors.white70))),
+            TextField(controller: passController, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'كلمة المرور', labelStyle: TextStyle(color: Colors.white70))),
           ],
-        );
-      },
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء', style: TextStyle(color: Colors.redAccent))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
+            onPressed: () {
+              if (userController.text == 'admin' && passController.text == '7777777777') {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الدخول للوحة التحكم بنجاح!'), backgroundColor: Colors.green));
+              }
+            },
+            child: const Text('دخول'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -271,18 +268,14 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Expanded(
+            const Expanded(
               child: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      "صلالة للمحاسبة والشات",
-                      style: GoogleFonts.cairo(fontSize: 32, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37)),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 20),
-                    const Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
+                    Text("صلالة للمحاسبة والشات", style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
+                    SizedBox(height: 20),
+                    Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
                   ],
                 ),
               ),
@@ -296,24 +289,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: _handleSecretTap,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: const Color(0xFFD4AF37), width: 1.5),
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: Text('صلالة للمحاسبة', style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37))),
+                      decoration: BoxDecoration(border: Border.all(color: const Color(0xFFD4AF37), width: 1.5), borderRadius: BorderRadius.circular(15)),
+                      child: const Text('صلالة للمحاسبة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
                     ),
                   ),
                   GestureDetector(
-                    onTap: () {
-                      Navigator.push(context, MaterialPageRoute(builder: (context) => const SalalahChatScreen()));
-                    },
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const SalalahChatScreen())),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: const Color(0xFF25D366), width: 1.5),
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: Text('صلالة شات', style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold, color: const Color(0xFF25D366))),
+                      decoration: BoxDecoration(border: Border.all(color: const Color(0xFF25D366), width: 1.5), borderRadius: BorderRadius.circular(15)),
+                      child: const Text('صلالة شات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF25D366))),
                     ),
                   ),
                 ],
@@ -328,7 +313,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class SalalahChatScreen extends StatefulWidget {
   const SalalahChatScreen({super.key});
-
   @override
   State<SalalahChatScreen> createState() => _SalalahChatScreenState();
 }
@@ -348,9 +332,7 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
   void _launchURL(String url) async {
     final Uri uri = Uri.parse(url);
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('لا يمكن فتح الرابط: $url')));
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يمكن فتح الرابط')));
     }
   }
 
@@ -366,7 +348,7 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
           backgroundColor: const Color(0xFF075E54), 
           title: const Text('صلالة شات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           actions: [
-            IconButton(icon: const Icon(Icons.public, color: Colors.white), onPressed: () => _launchURL('https://www.aljazeera.net')),
+            IconButton(icon: const Icon(Icons.public, color: Colors.white), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NewsScreen()))),
             IconButton(icon: const Icon(Icons.play_circle_fill, color: Colors.white), onPressed: () => setState(() => _isYoutubeOpen = !_isYoutubeOpen)),
             IconButton(icon: const Icon(Icons.facebook, color: Colors.white), onPressed: () => _launchURL('https://www.facebook.com/share/1AMaQVxWKz/')),
           ],
@@ -375,8 +357,7 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
           children: [
             if (_isYoutubeOpen)
               Container(
-                height: 250,
-                color: Colors.black,
+                height: 250, color: Colors.black,
                 child: Stack(
                   children: [
                     WebViewWidget(controller: _youtubeController),
@@ -388,20 +369,23 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
               child: StreamBuilder<QuerySnapshot>(
                 stream: FirebaseFirestore.instance.collection('users').snapshots(),
                 builder: (context, snapshot) {
-                  if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                  if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                    return const Center(child: Text('لا يوجد مستخدمون آخرون حالياً', style: TextStyle(color: Colors.grey)));
+                  }
                   final users = snapshot.data!.docs.where((doc) => doc.id != currentUser?.uid).toList();
+                  if (users.isEmpty) return const Center(child: Text('أنت المستخدم الوحيد المسجل حالياً', style: TextStyle(color: Colors.grey)));
 
                   return ListView.builder(
                     itemCount: users.length,
                     itemBuilder: (context, index) {
                       final user = users[index];
+                      final email = user['email'] ?? 'مستخدم غير معروف';
                       return ListTile(
-                        leading: CircleAvatar(backgroundColor: const Color(0xFF075E54), child: Text(user['email'][0].toUpperCase(), style: const TextStyle(color: Colors.white))),
-                        title: Text(user['email'], style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
+                        leading: CircleAvatar(backgroundColor: const Color(0xFF075E54), child: Text(email[0].toUpperCase(), style: const TextStyle(color: Colors.white))),
+                        title: Text(email, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
                         subtitle: const Text('اضغط لبدء المحادثة', style: TextStyle(color: Colors.grey)),
-                        onTap: () {
-                          Navigator.push(context, MaterialPageRoute(builder: (context) => ChatRoomScreen(receiverEmail: user['email'], receiverId: user.id)));
-                        },
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => ChatRoomScreen(receiverEmail: email, receiverId: user.id))),
                       );
                     },
                   );
@@ -410,7 +394,7 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
             ),
           ],
         ),
-        floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat, // الزر على الشمال في الوضع العربي
         floatingActionButton: FloatingActionButton(
           backgroundColor: const Color(0xFF25D366),
           onPressed: () {},
@@ -450,7 +434,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (_msgController.text.trim().isEmpty) return;
     final msg = _msgController.text.trim();
     _msgController.clear();
-
     await FirebaseFirestore.instance.collection('messages').add({
       'senderId': _currentUser!.uid,
       'senderEmail': _currentUser!.email,
@@ -506,10 +489,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       child: Container(
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: isMe ? const Color(0xFFDCF8C6) : Colors.white,
-                          borderRadius: BorderRadius.circular(15),
-                        ),
+                        decoration: BoxDecoration(color: isMe ? const Color(0xFFDCF8C6) : Colors.white, borderRadius: BorderRadius.circular(15)),
                         child: Text(msg['message'], style: const TextStyle(color: Colors.black, fontSize: 16)),
                       ),
                     );
@@ -544,6 +524,86 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+// شاشة الأخبار الجديدة
+class NewsScreen extends StatelessWidget {
+  const NewsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 4,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0A0A0C),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF075E54),
+          title: const Text('أخبار العالم', style: TextStyle(color: Colors.white)),
+          bottom: const TabBar(
+            isScrollable: true,
+            indicatorColor: Color(0xFFD4AF37),
+            labelColor: Color(0xFFD4AF37),
+            unselectedLabelColor: Colors.white70,
+            tabs: [
+              Tab(text: 'الجزيرة'),
+              Tab(text: 'العربية'),
+              Tab(text: 'BBC'),
+              Tab(text: 'رويترز'),
+            ],
+          ),
+        ),
+        body: Column(
+          children: [
+            // شريط الأخبار العاجلة
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              color: Colors.red[900],
+              child: const Text(
+                'عاجل: متابعة مستمرة لأهم الأحداث والتطورات العالمية...',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const Expanded(
+              child: TabBarView(
+                children: [
+                  NewsList(source: 'الجزيرة'),
+                  NewsList(source: 'العربية'),
+                  NewsList(source: 'BBC'),
+                  NewsList(source: 'رويترز'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class NewsList extends StatelessWidget {
+  final String source;
+  const NewsList({super.key, required this.source});
+
+  @override
+  Widget build(BuildContext context) {
+    // بيانات تجريبية (لأن جلب الأخبار الحقيقية يتطلب سيرفر أو مكتبة RSS)
+    return ListView.builder(
+      padding: const EdgeInsets.all(10),
+      itemCount: 5,
+      itemBuilder: (context, index) {
+        return Card(
+          color: const Color(0xFF141418),
+          child: ListTile(
+            leading: const Icon(Icons.article, color: Color(0xFFD4AF37)),
+            title: Text('خبر عاجل من $source رقم ${index + 1}', style: const TextStyle(color: Colors.white)),
+            subtitle: const Text('اضغط لقراءة التفاصيل...', style: TextStyle(color: Colors.grey)),
+            onTap: () {},
+          ),
+        );
+      },
     );
   }
 }
