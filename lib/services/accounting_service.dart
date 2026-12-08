@@ -1,25 +1,5 @@
 import '../models/accounting_models.dart';
 
-class AccountingResult<T> {
-  final bool isSuccess;
-  final T? data;
-  final String? errorMessage;
-
-  const AccountingResult._({
-    required this.isSuccess,
-    this.data,
-    this.errorMessage,
-  });
-
-  factory AccountingResult.success(T data) {
-    return AccountingResult._(isSuccess: true, data: data);
-  }
-
-  factory AccountingResult.failure(String errorMessage) {
-    return AccountingResult._(isSuccess: false, errorMessage: errorMessage);
-  }
-}
-
 class AccountingService {
   final List<AuditLogRecord> _auditLogs = [];
   final Set<String> _lockedPeriods = {}; // مثال للتنسيق: '2026-11'
@@ -69,7 +49,9 @@ class AccountingService {
     required UserRole actorRole,
   }) {
     if (actorRole != UserRole.owner) {
-      return AccountingResult.failure('عذراً، إقفال الفترات المالية متاح لمالك النظام فقط.');
+      return AccountingResult.failure(
+        'عذراً، إقفال الفترات المالية متاح لمالك النظام فقط.',
+      );
     }
     if (month < 1 || month > 12) {
       return AccountingResult.failure('شهر الفترة المالية غير صالح.');
@@ -102,57 +84,69 @@ class AccountingService {
       return AccountingResult.failure('صلاحية غير مصرح لها بترحيل القيود.');
     }
 
-    if (entry.status == EntryStatus.posted || entry.status == EntryStatus.locked) {
-      return AccountingResult.failure('هذا القيد مرحّل أو مقفل مسبقاً ولا يمكن إعادة ترحيله مباشرة.');
+    if (entry.status == EntryStatus.posted ||
+        entry.status == EntryStatus.locked) {
+      return AccountingResult.failure(
+        'هذا القيد مرحّل أو مقفل مسبقاً ولا يمكن إعادة ترحيله مباشرة.',
+      );
     }
 
     if (isDateInLockedPeriod(entry.date)) {
-      return AccountingResult.failure('لا يمكن ترحيل القيد؛ الفترة المالية الخاصة بتاريخ القيد مقفلة.');
+      return AccountingResult.failure(
+        'لا يمكن ترحيل القيد؛ الفترة المالية الخاصة بتاريخ القيد مقفلة.',
+      );
     }
 
     if (entry.lines.isEmpty) {
-      return AccountingResult.failure('يجب أن يحتوي القيد المحاسبي على سطر واحد أو أكثر.');
+      return AccountingResult.failure(
+        'يجب أن يحتوي القيد المحاسبي على سطر واحد أو أكثر.',
+      );
     }
 
     for (final line in entry.lines) {
       if (line.debitForeign < 0 || line.creditForeign < 0) {
-        return AccountingResult.failure('لا يُسمح بقيم سالبة في المدين أو الدائن.');
+        return AccountingResult.failure(
+          'لا يُسمح بقيم سالبة في المدين أو الدائن.',
+        );
       }
       if (line.debitForeign > 0 && line.creditForeign > 0) {
-        return AccountingResult.failure('لا يُسمح بوضع مبلغ مدين ودائن معاً في نفس السطر.');
+        return AccountingResult.failure(
+          'لا يُسمح بوضع مبلغ مدين ودائن معاً في نفس السطر.',
+        );
       }
       if (line.debitForeign == 0 && line.creditForeign == 0) {
         return AccountingResult.failure('يوجد سطر في القيد بقيمة صفرية.');
       }
       if (line.exchangeRateToYer <= 0) {
-        return AccountingResult.failure('سعر الصرف مقابل الريال اليمني يجب أن يكون أكبر من صفر.');
+        return AccountingResult.failure(
+          'سعر الصرف مقابل الريال اليمني يجب أن يكون أكبر من صفر.',
+        );
       }
 
       final account = accountsById[line.accountId];
       if (account == null) {
-        return AccountingResult.failure('الحساب (${line.accountName}) غير موجود في شجرة الحسابات.');
+        return AccountingResult.failure(
+          'الحساب (${line.accountName}) غير موجود في شجرة الحسابات.',
+        );
       }
       if (!account.allowsDirectPosting) {
-        return AccountingResult.failure('الحساب (${account.name}) حساب تجميعي ولا يقبل الترحيل المباشر.');
+        return AccountingResult.failure(
+          'الحساب (${account.name}) حساب تجميعي ولا يقبل الترحيل المباشر.',
+        );
       }
     }
 
-    if (!entry.isBalanced) {
+    if (!entry.isBalancedYer) {
       return AccountingResult.failure(
         'القيد غير متوازن بالعملة الأساسية (YER): المدين ${entry.totalDebitYer.toStringAsFixed(2)} والدائن ${entry.totalCreditYer.toStringAsFixed(2)}.',
       );
     }
 
-    final postedEntry = JournalEntry(
-      id: entry.id,
-      referenceNumber: entry.referenceNumber,
-      date: entry.date,
-      voucherType: entry.voucherType,
-      description: entry.description,
+    final postedEntry = entry.copyWith(
       lines: List.unmodifiable(entry.lines),
       status: EntryStatus.posted,
-      createdBy: entry.createdBy,
-      createdAt: entry.createdAt,
+      postedBy: actorName,
+      postedAt: DateTime.now(),
     );
 
     _recordAudit(
@@ -162,7 +156,8 @@ class AccountingService {
       action: 'POST_JOURNAL_ENTRY',
       entityType: 'JOURNAL_ENTRY',
       entityId: postedEntry.id,
-      details: 'تم ترحيل القيد ${postedEntry.referenceNumber} بقيمة ${postedEntry.totalDebitYer.toStringAsFixed(2)} ر.ي.',
+      details:
+          'تم ترحيل القيد ${postedEntry.referenceNumber} بقيمة ${postedEntry.totalDebitYer.toStringAsFixed(2)} ر.ي.',
     );
 
     return AccountingResult.success(postedEntry);
@@ -176,7 +171,8 @@ class AccountingService {
     required String actorName,
     required UserRole actorRole,
   }) {
-    if (entry.status == EntryStatus.posted || entry.status == EntryStatus.locked) {
+    if (entry.status == EntryStatus.posted ||
+        entry.status == EntryStatus.locked) {
       _recordAudit(
         actorId: actorId,
         actorName: actorName,
@@ -184,7 +180,8 @@ class AccountingService {
         action: 'BLOCKED_$requestedAction',
         entityType: 'JOURNAL_ENTRY',
         entityId: entry.id,
-        details: 'تم منع محاولة ($requestedAction) على القيد المرحّل/المقفل ${entry.referenceNumber}.',
+        details:
+            'تم منع محاولة ($requestedAction) على القيد المرحّل/المقفل ${entry.referenceNumber}.',
       );
       return AccountingResult.failure(
         'لا يجوز تعديل أو حذف قيد مرحّل أو مقفل مباشرة؛ يجب إنشاء قيد عكسي/تصحيحي معتمد.',
@@ -204,7 +201,9 @@ class AccountingService {
     required UserRole actorRole,
   }) {
     if (addedQuantity <= 0) {
-      return AccountingResult.failure('الكمية المضافة يجب أن تكون أكبر من صفر.');
+      return AccountingResult.failure(
+        'الكمية المضافة يجب أن تكون أكبر من صفر.',
+      );
     }
     if (unitCostForeign < 0 || exchangeRateToYer <= 0) {
       return AccountingResult.failure('التكلفة أو سعر الصرف غير صالح.');
@@ -214,17 +213,13 @@ class AccountingService {
     final currentValueYer = item.quantityOnHand * item.weightedAvgCostYer;
     final addedValueYer = addedQuantity * unitCostYer;
     final newQuantity = item.quantityOnHand + addedQuantity;
-    final newAvgCostYer = newQuantity > 0 ? (currentValueYer + addedValueYer) / newQuantity : 0.0;
+    final newAvgCostYer = newQuantity > 0
+        ? (currentValueYer + addedValueYer) / newQuantity
+        : 0.0;
 
-    final updatedItem = InventoryItem(
-      id: item.id,
-      sku: item.sku,
-      name: item.name,
-      unit: item.unit,
+    final updatedItem = item.copyWith(
       quantityOnHand: newQuantity,
       weightedAvgCostYer: newAvgCostYer,
-      salePriceYer: item.salePriceYer,
-      preferredCurrency: item.preferredCurrency,
     );
 
     _recordAudit(
