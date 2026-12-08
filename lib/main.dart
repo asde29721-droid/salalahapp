@@ -126,15 +126,8 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) {
-        if (mounted) _showError('تم إلغاء تسجيل الدخول بحساب جوجل');
-        return;
-      }
+      if (googleUser == null) return;
       final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-      if (googleAuth.accessToken == null && googleAuth.idToken == null) {
-        if (mounted) _showError('تعذر الحصول على بيانات التحقق من حساب جوجل');
-        return;
-      }
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
@@ -150,7 +143,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // جعل الشاشة قابلة للسحب عشان الكيبورد ما يغطي الأزرار
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 30.0, vertical: 40.0),
@@ -165,8 +157,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 50),
-              
-              // حقول الإدخال
               TextField(
                 controller: _emailController,
                 decoration: const InputDecoration(
@@ -191,41 +181,37 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 style: const TextStyle(color: Colors.white),
               ),
-              
               const SizedBox(height: 40),
-              
-              // أزرار الدخول
-              _isLoading 
-                ? const CircularProgressIndicator(color: Color(0xFFD4AF37))
-                : Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFD4AF37),
-                            foregroundColor: Colors.black,
-                            padding: const EdgeInsets.symmetric(vertical: 15),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              _isLoading
+                  ? const CircularProgressIndicator(color: Color(0xFFD4AF37))
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFD4AF37),
+                              foregroundColor: Colors.black,
+                              padding: const EdgeInsets.symmetric(vertical: 15),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: _login,
+                            child: const Text('دخول', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                           ),
-                          onPressed: _login,
-                          child: const Text('دخول', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                         ),
-                      ),
-                      const SizedBox(width: 15),
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xFFD4AF37)),
-                            padding: const EdgeInsets.symmetric(vertical: 15),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        const SizedBox(width: 15),
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: Color(0xFFD4AF37)),
+                              padding: const EdgeInsets.symmetric(vertical: 15),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: _register,
+                            child: const Text('حساب جديد', style: TextStyle(fontSize: 16, color: Color(0xFFD4AF37))),
                           ),
-                          onPressed: _register,
-                          child: const Text('حساب جديد', style: TextStyle(fontSize: 16, color: Color(0xFFD4AF37))),
                         ),
-                      ),
-                    ],
-                  ),
-              
+                      ],
+                    ),
               const SizedBox(height: 40),
               const Row(
                 children: [
@@ -238,8 +224,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ],
               ),
               const SizedBox(height: 30),
-              
-              // زر جوجل
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
@@ -282,7 +266,10 @@ class _HomeScreenState extends State<HomeScreen> {
       _tapCount++;
     }
     _lastTapTime = now;
-    if (_tapCount == 5) { _tapCount = 0; _showLoginDialog(); }
+    if (_tapCount == 5) {
+      _tapCount = 0;
+      _showLoginDialog();
+    }
   }
 
   void _showLoginDialog() {
@@ -354,7 +341,6 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  // صلالة شات على اليمين
                   GestureDetector(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const SalalahChatScreen())),
                     child: Container(
@@ -363,7 +349,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: const Text('صلالة شات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF25D366))),
                     ),
                   ),
-                  // صلالة للمحاسبة على الشمال
                   GestureDetector(
                     onTap: _handleSecretTap,
                     child: Container(
@@ -417,37 +402,31 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFECE5DD), 
+        backgroundColor: const Color(0xFFECE5DD),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF075E54), 
+          backgroundColor: const Color(0xFF075E54),
           title: const Text('صلالة شات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           actions: [
-            // 1. زر التحديث على اليسار (مكان الفيسبوك سابقاً)
             IconButton(
-              icon: const Icon(Icons.refresh, color: Colors.white), 
+              icon: const Icon(Icons.refresh, color: Colors.white),
               tooltip: 'تحديث',
               onPressed: () {
                 if (_isYoutubeOpen) {
                   _youtubeController.reload();
-                } else {
-                  // لو كان في الصفحة الرئيسية، ممكن نضيف تحديث للشات لاحقاً
                 }
-              }
+              },
             ),
-            // 2. زر الأخبار
             IconButton(
-              icon: const Icon(Icons.public, color: Colors.white), 
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NewsScreen()))
+              icon: const Icon(Icons.public, color: Colors.white),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NewsScreen())),
             ),
-            // 3. زر اليوتيوب
             IconButton(
-              icon: const Icon(Icons.play_circle_fill, color: Colors.white), 
-              onPressed: () => setState(() => _isYoutubeOpen = !_isYoutubeOpen)
+              icon: const Icon(Icons.play_circle_fill, color: Colors.white),
+              onPressed: () => setState(() => _isYoutubeOpen = !_isYoutubeOpen),
             ),
-            // 4. زر الفيسبوك على اليمين (مكان التحديث سابقاً)
             IconButton(
-              icon: const Icon(Icons.facebook, color: Colors.white), 
-              onPressed: () => _launchURL('https://www.facebook.com/share/1AMaQVxWKz/')
+              icon: const Icon(Icons.facebook, color: Colors.white),
+              onPressed: () => _launchURL('https://www.facebook.com/share/1AMaQVxWKz/'),
             ),
           ],
         ),
@@ -591,10 +570,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   .snapshots(),
               builder: (context, snapshot) {
                 if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-                final messages = snapshot.data!.docs.where((doc) => 
-                  (doc['senderId'] == _currentUser!.uid && doc['receiverId'] == widget.receiverId) ||
-                  (doc['senderId'] == widget.receiverId && doc['receiverId'] == _currentUser!.uid)
-                ).toList();
+                final messages = snapshot.data!.docs.where((doc) =>
+                    (doc['senderId'] == _currentUser!.uid && doc['receiverId'] == widget.receiverId) ||
+                    (doc['senderId'] == widget.receiverId && doc['receiverId'] == _currentUser!.uid)).toList();
 
                 return ListView.builder(
                   reverse: true,
@@ -660,15 +638,15 @@ class NewsScreen extends StatefulWidget {
 class _NewsScreenState extends State<NewsScreen> {
   final List> _channels = [
     {'name': 'الجزيرة', 'url': 'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9'},
-    {'name': 'العربية', 'url': 'https://www.alarabiya.net/.mrss/ar.xml'},
+    {'name': 'العربية', 'url': 'https://www.alarabiya.net/tools/rss'},
     {'name': 'BBC عربي', 'url': 'https://feeds.bbci.co.uk/arabic/rss.xml'},
-    {'name': 'سكاي نيوز', 'url': 'https://www.skynewsarabia.com/rss.xml'},
+    {'name': 'سكاي نيوز', 'url': 'https://www.skynewsarabia.com/web/rss/2/rss.xml'},
     {'name': 'رويترز عربي', 'url': 'https://www.reuters.com/ar/rss'},
     {'name': 'فرانس 24 عربي', 'url': 'https://www.france24.com/ar/rss'},
     {'name': 'Al Jazeera', 'url': 'https://www.aljazeera.com/xml/rss/all.xml'},
     {'name': 'BBC News', 'url': 'https://feeds.bbci.co.uk/news/rss.xml'},
     {'name': 'CNN', 'url': 'http://rss.cnn.com/rss/edition.rss'},
-    {'name': 'Reuters', 'url': 'https://news.google.com/rss/search?q=when:24h+site:reuters.com&ceid=US:en&hl=en-US&gl=US'},
+    {'name': 'Reuters', 'url': 'https://www.reutersagency.com/feed/?best-topics=world&post_type=best'},
     {'name': 'Sky News', 'url': 'https://feeds.skynews.com/feeds/rss/world.xml'},
     {'name': 'France 24', 'url': 'https://www.france24.com/en/rss'},
   ];
@@ -692,7 +670,6 @@ class _NewsScreenState extends State<NewsScreen> {
         ),
         body: Column(
           children: [
-            // شريط الأخبار العاجلة (تلقائي)
             const NewsTicker(),
             Expanded(
               child: TabBarView(
@@ -706,7 +683,6 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 }
 
-// شريط الأخبار التلقائي
 class NewsTicker extends StatefulWidget {
   const NewsTicker({super.key});
   @override
@@ -799,7 +775,6 @@ class _NewsTickerState extends State<NewsTicker> {
   }
 }
 
-// قائمة الأخبار لكل قناة (تصميم بطاقات)
 class NewsListView extends StatefulWidget {
   final String feedUrl;
   const NewsListView({super.key, required this.feedUrl});
@@ -817,67 +792,20 @@ class _NewsListViewState extends State<NewsListView> {
   }
 
   Future<List>> _fetchNews() async {
-    final List<String> candidateUrls = [widget.feedUrl];
-    if (widget.feedUrl.contains('alarabiya.net')) {
-      candidateUrls.addAll([
-        'https://www.alarabiya.net/.mrss/ar/arab-and-world.xml',
-        'https://www.alarabiya.net/.mrss/ar/middle-east.xml',
-      ]);
-    } else if (widget.feedUrl.contains('skynewsarabia.com')) {
-      candidateUrls.addAll([
-        'https://www.skynewsarabia.com/rss.xml',
-        'https://www.skynewsarabia.com/web/rss/1/rss.xml',
-      ]);
-    } else if (widget.feedUrl.contains('reuters.com')) {
-      candidateUrls.add(
-        'https://news.google.com/rss/search?q=site:reuters.com&hl=en-US&gl=US&ceid=US:en',
-      );
-    }
-
-    for (final url in candidateUrls) {
-      try {
-        final response = await http.get(
-          Uri.parse(url),
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Mobile; Flutter RSS Reader)',
-            'Accept': 'application/rss+xml, application/xml, text/xml, */*',
-          },
-        ).timeout(const Duration(seconds: 12));
-
-        if (response.statusCode == 200 && response.body.trim().isNotEmpty) {
-          final document = xml.XmlDocument.parse(response.body);
-          final items = document.findAllElements('item');
-          final parsed = >[];
-
-          for (final node in items) {
-            final titleNodes = node.findElements('title');
-            final linkNodes = node.findElements('link');
-            final dateNodes = node.findElements('pubDate');
-
-            final title = titleNodes.isNotEmpty ? titleNodes.first.innerText.trim() : '';
-            String link = linkNodes.isNotEmpty ? linkNodes.first.innerText.trim() : '';
-            if (link.isEmpty && linkNodes.isNotEmpty) {
-              link = linkNodes.first.getAttribute('href')?.trim() ?? '';
-            }
-            final date = dateNodes.isNotEmpty ? dateNodes.first.innerText.trim() : '';
-
-            if (title.isNotEmpty && link.isNotEmpty) {
-              parsed.add({
-                'title': title,
-                'link': link,
-                'date': date,
-              });
-            }
-          }
-
-          if (parsed.isNotEmpty) {
-            return parsed;
-          }
-        }
-      } catch (_) {
-        continue;
+    try {
+      final response = await http.get(Uri.parse(widget.feedUrl));
+      if (response.statusCode == 200) {
+        final document = xml.XmlDocument.parse(response.body);
+        final items = document.findAllElements('item');
+        return items.map((node) {
+          return {
+            'title': node.findElements('title').isNotEmpty ? node.findElements('title').first.innerText.trim() : '',
+            'link': node.findElements('link').isNotEmpty ? node.findElements('link').first.innerText.trim() : '',
+            'date': node.findElements('pubDate').isNotEmpty ? node.findElements('pubDate').first.innerText.trim() : '',
+          };
+        }).where((item) => item['title']!.isNotEmpty && item['link']!.isNotEmpty).toList();
       }
-    }
+    } catch (_) {}
     return [];
   }
 
@@ -892,7 +820,7 @@ class _NewsListViewState extends State<NewsListView> {
         if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
           return const Center(child: Text('لا توجد أخبار متاحة حالياً', style: TextStyle(color: Colors.white54)));
         }
-        
+
         return ListView.builder(
           padding: const EdgeInsets.all(12),
           itemCount: snapshot.data!.length,
