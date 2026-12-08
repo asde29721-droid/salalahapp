@@ -38,9 +38,8 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
   late String _companyId;
   AppCurrency _selectedCurrency = AppCurrency.yer;
   StreamSubscription<List<InventoryItem>>? _inventorySub;
-  StreamSubscription>? _settingsSub;
+  StreamSubscription<JsonMap>? _settingsSub;
 
-  // أسعار صرف استرشادية مقابل الريال اليمني (YER) قابلة للتحديث اليومي
   final Map<AppCurrency, double> _exchangeRatesToYer = {
     AppCurrency.yer: 1.0,
     AppCurrency.usd: 1620.0,
@@ -49,7 +48,6 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     AppCurrency.eur: 1750.0,
   };
 
-  // عينة أولية لشجرة الحسابات (5 مستويات)
   final List<AccountNode> _chartOfAccounts = const [
     AccountNode(
       id: 'ACC-1',
@@ -122,7 +120,6 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     ),
   ];
 
-  // عينة أولية للأصناف والمخزون
   List<InventoryItem> _inventoryItems = [
     const InventoryItem(
       id: 'ITM-001',
@@ -328,7 +325,6 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // بطاقة الترحيب والعملة الأساسية
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -375,10 +371,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 18),
-
-              // شريط اختيار العملة وعرض سعر الصرف
               Text(
                 'العملات المعتمدة وسعر الصرف مقابل الريال اليمني',
                 style: GoogleFonts.cairo(color: _royalGold, fontSize: 15, fontWeight: FontWeight.bold),
@@ -410,16 +403,12 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
                 'سعر الصرف الحالي لـ (${_selectedCurrency.arabicName}): $rateToYer ر.ي',
                 style: GoogleFonts.cairo(color: Colors.white60, fontSize: 12),
               ),
-
               const SizedBox(height: 22),
-
-              // أزرار الأقسام المحاسبية الضخمة والفخمة
               Text(
                 'الدخول السريع إلى الأقسام المحاسبية',
                 style: GoogleFonts.cairo(color: _royalGold, fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
-
               _buildMegaActionButton(
                 icon: Icons.receipt_long_rounded,
                 title: 'القيود والسندات اليومية',
@@ -428,7 +417,6 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
                 onTap: _openJournalScreen,
               ),
               const SizedBox(height: 12),
-
               _buildMegaActionButton(
                 icon: Icons.inventory_2_rounded,
                 title: 'المخزون والمتوسط المرجح',
@@ -437,7 +425,6 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
                 onTap: _openInventoryScreen,
               ),
               const SizedBox(height: 12),
-
               _buildMegaActionButton(
                 icon: Icons.account_tree_rounded,
                 title: 'شجرة الحسابات والتقارير والرقابة',
@@ -445,10 +432,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
                 filledGold: false,
                 onTap: _openAccountsAndReportsScreen,
               ),
-
               const SizedBox(height: 22),
-
-              // أدوات الصلاحيات وإقفال الفترة للمالك
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
