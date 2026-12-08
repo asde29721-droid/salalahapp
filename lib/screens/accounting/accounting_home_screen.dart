@@ -1,7 +1,10 @@
+import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../models/accounting_models.dart';
 import '../../services/accounting_service.dart';
+import '../../services/firestore_accounting_service.dart';
 import 'accounts_reports_screen.dart';
 import 'inventory_screen.dart';
 import 'journal_voucher_screen.dart';
@@ -9,11 +12,13 @@ import 'journal_voucher_screen.dart';
 class AccountingHomeScreen extends StatefulWidget {
   final UserRole initialRole;
   final String actorName;
+  final String? companyId;
 
   const AccountingHomeScreen({
     super.key,
     this.initialRole = UserRole.owner,
     this.actorName = 'عبدالواحد باحارث',
+    this.companyId,
   });
 
   @override
@@ -27,8 +32,13 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
   static const Color _emeraldAccent = Color(0xFF25D366);
 
   final AccountingService _accountingService = AccountingService();
+  final FirestoreAccountingService _firestoreService = FirestoreAccountingService();
+
   late UserRole _currentRole;
+  late String _companyId;
   AppCurrency _selectedCurrency = AppCurrency.yer;
+  StreamSubscription<List<InventoryItem>>? _inventorySub;
+  StreamSubscription>? _settingsSub;
 
   // أسعار صرف استرشادية مقابل الريال اليمني (YER) قابلة للتحديث اليومي
   final Map<AppCurrency, double> _exchangeRatesToYer = {
@@ -140,6 +150,55 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
   void initState() {
     super.initState();
     _currentRole = widget.initialRole;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    _companyId = widget.companyId ??
+        (uid != null && uid.isNotEmpty ? 'user_$uid' : 'salalah_default_company');
+    _initCloudSync();
+  }
+
+  Future<void> _initCloudSync() async {
+    try {
+      await _firestoreService.ensureDefaultCompanyData(
+        companyId: _companyId,
+        companyName: 'صلالة للمحاسبة',
+        defaultAccounts: _chartOfAccounts,
+        defaultInventory: _inventoryItems,
+        defaultRatesToYer: _exchangeRatesToYer,
+      );
+    } catch (_) {}
+
+    _inventorySub = _firestoreService.watchInventoryItems(_companyId).listen(
+      (items) {
+        if (!mounted || items.isEmpty) return;
+        setState(() => _inventoryItems = items);
+      },
+      onError: (_) {},
+    );
+
+    _settingsSub = _firestoreService.watchSettings(_companyId).listen(
+      (data) {
+        if (!mounted) return;
+        final rates = data['exchangeRatesToYer'];
+        if (rates is Map) {
+          setState(() {
+            for (final c in AppCurrency.values) {
+              final raw = rates[c.code];
+              if (raw is num && raw > 0) {
+                _exchangeRatesToYer[c] = raw.toDouble();
+              }
+            }
+          });
+        }
+      },
+      onError: (_) {},
+    );
+  }
+
+  @override
+  void dispose() {
+    _inventorySub?.cancel();
+    _settingsSub?.cancel();
+    super.dispose();
   }
 
   double get _totalInventoryValueYer =>
@@ -165,6 +224,10 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     );
 
     if (result.isSuccess) {
+      _firestoreService.saveLockedPeriods(_companyId, _accountingService.lockedPeriods).catchError((_) {});
+      if (_accountingService.auditLogs.isNotEmpty) {
+        _firestoreService.saveAuditLog(_companyId, _accountingService.auditLogs.last).catchError((_) {});
+      }
       setState(() {});
       _showStatusSnackBar('تم إقفال الفترة المالية ${result.data} بنجاح.');
     } else {
@@ -178,6 +241,8 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
       MaterialPageRoute(
         builder: (_) => JournalVoucherScreen(
           accountingService: _accountingService,
+          firestoreService: _firestoreService,
+          companyId: _companyId,
           accounts: _chartOfAccounts,
           exchangeRatesToYer: _exchangeRatesToYer,
           currentRole: _currentRole,
@@ -193,6 +258,8 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
       MaterialPageRoute(
         builder: (_) => InventoryScreen(
           accountingService: _accountingService,
+          firestoreService: _firestoreService,
+          companyId: _companyId,
           initialItems: _inventoryItems,
           exchangeRatesToYer: _exchangeRatesToYer,
           selectedCurrency: _selectedCurrency,
