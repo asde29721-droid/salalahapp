@@ -786,12 +786,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   Future<void> _sendMessage() async {
-    if (_msgController.text.trim().isEmpty || _currentUser == null) return;
+    final user = _currentUser;
+    if (_msgController.text.trim().isEmpty || user == null) return;
     final msg = _msgController.text.trim();
     _msgController.clear();
     await FirebaseFirestore.instance.collection('messages').add({
-      'senderId': _currentUser.uid,
-      'senderEmail': _currentUser.email,
+      'senderId': user.uid,
+      'senderEmail': user.email,
       'receiverId': widget.receiverId,
       'message': msg,
       'timestamp': FieldValue.serverTimestamp(),
