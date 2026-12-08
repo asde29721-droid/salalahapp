@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart' as xml;
 import 'dart:async';
 import 'firebase_options.dart';
+import 'screens/accounting/accounting_home_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -295,7 +296,10 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () {
               if (userController.text == 'admin' && passController.text == '7777777777') {
                 Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الدخول للوحة التحكم بنجاح!'), backgroundColor: Colors.green));
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const AccountingHomeScreen()),
+                );
               }
             },
             child: const Text('دخول'),
