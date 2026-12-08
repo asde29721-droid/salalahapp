@@ -153,8 +153,10 @@ class JournalEntry {
     this.fxDifferenceYer = 0.0,
   });
 
-  double get totalDebitYer => lines.fold(0.0, (sum, line) => sum + line.debitYer);
-  double get totalCreditYer => lines.fold(0.0, (sum, line) => sum + line.creditYer);
+  double get totalDebitYer =>
+      lines.fold(0.0, (sum, line) => sum + line.debitYer);
+  double get totalCreditYer =>
+      lines.fold(0.0, (sum, line) => sum + line.creditYer);
   bool get isBalancedYer => (totalDebitYer - totalCreditYer).abs() < 0.0001;
 
   JournalEntry copyWith({
