@@ -628,6 +628,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 // ==========================================
 // 5. شاشة الأخبار (12 قناة + شريط عاجل تلقائي)
 // ==========================================
+class _NewsItem {
+  final String title;
+  final String link;
+  final String date;
+
+  const _NewsItem({required this.title, required this.link, required this.date});
+}
+
 class NewsScreen extends StatefulWidget {
   const NewsScreen({super.key});
 
@@ -636,7 +644,7 @@ class NewsScreen extends StatefulWidget {
 }
 
 class _NewsScreenState extends State<NewsScreen> {
-  final List> _channels = [
+  final _channels = [
     {'name': 'الجزيرة', 'url': 'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9'},
     {'name': 'العربية', 'url': 'https://www.alarabiya.net/tools/rss'},
     {'name': 'BBC عربي', 'url': 'https://feeds.bbci.co.uk/arabic/rss.xml'},
@@ -783,7 +791,7 @@ class NewsListView extends StatefulWidget {
 }
 
 class _NewsListViewState extends State<NewsListView> {
-  late Future<List>> _newsFuture;
+  late Future<List<_NewsItem>> _newsFuture;
 
   @override
   void initState() {
@@ -791,19 +799,20 @@ class _NewsListViewState extends State<NewsListView> {
     _newsFuture = _fetchNews();
   }
 
-  Future<List>> _fetchNews() async {
+  Future<List<_NewsItem>> _fetchNews() async {
     try {
       final response = await http.get(Uri.parse(widget.feedUrl));
       if (response.statusCode == 200) {
         final document = xml.XmlDocument.parse(response.body);
         final items = document.findAllElements('item');
-        return items.map((node) {
-          return {
-            'title': node.findElements('title').isNotEmpty ? node.findElements('title').first.innerText.trim() : '',
-            'link': node.findElements('link').isNotEmpty ? node.findElements('link').first.innerText.trim() : '',
-            'date': node.findElements('pubDate').isNotEmpty ? node.findElements('pubDate').first.innerText.trim() : '',
-          };
-        }).where((item) => item['title']!.isNotEmpty && item['link']!.isNotEmpty).toList();
+        return items
+            .map((node) => _NewsItem(
+                  title: node.findElements('title').isNotEmpty ? node.findElements('title').first.innerText.trim() : '',
+                  link: node.findElements('link').isNotEmpty ? node.findElements('link').first.innerText.trim() : '',
+                  date: node.findElements('pubDate').isNotEmpty ? node.findElements('pubDate').first.innerText.trim() : '',
+                ))
+            .where((item) => item.title.isNotEmpty && item.link.isNotEmpty)
+            .toList();
       }
     } catch (_) {}
     return [];
@@ -811,7 +820,7 @@ class _NewsListViewState extends State<NewsListView> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List>>(
+    return FutureBuilder<List<_NewsItem>>(
       future: _newsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -836,16 +845,16 @@ class _NewsListViewState extends State<NewsListView> {
               child: ListTile(
                 contentPadding: const EdgeInsets.all(12),
                 title: Text(
-                  newsItem['title']!,
+                  newsItem.title,
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                 ),
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 8.0),
-                  child: Text(newsItem['date']!, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  child: Text(newsItem.date, style: const TextStyle(color: Colors.grey, fontSize: 12)),
                 ),
                 trailing: const Icon(Icons.arrow_forward_ios, color: Color(0xFFD4AF37), size: 16),
                 onTap: () async {
-                  final Uri uri = Uri.parse(newsItem['link']!);
+                  final Uri uri = Uri.parse(newsItem.link);
                   if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يمكن فتح الخبر')));
