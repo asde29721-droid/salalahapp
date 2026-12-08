@@ -1,8 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import '../main.dart';
 import 'accounting/accounting_home_screen.dart';
+import 'chat/salalah_chat_screen.dart';
 
 // ==========================================
 // 2. الشاشة الرئيسية
