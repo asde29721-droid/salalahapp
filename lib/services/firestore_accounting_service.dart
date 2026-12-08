@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/accounting_models.dart';
 
@@ -22,7 +23,6 @@ class FirestoreAccountingService {
   DocumentReference> _settingsDoc(String companyId) =>
       _db.collection('companies').doc(companyId).collection('settings').doc('general');
 
-  /// تهيئة البيانات الافتراضية للمنشأة لأول مرة إذا لم تكن موجودة
   Future<void> ensureDefaultCompanyData({
     required String companyId,
     required String companyName,
@@ -64,7 +64,6 @@ class FirestoreAccountingService {
     }
   }
 
-  /// بث لحظي لشجرة الحسابات
   Stream<List<AccountNode>> watchAccounts(String companyId) {
     return _accountsCol(companyId).orderBy('code').snapshots().map(
           (snap) => snap.docs
@@ -73,7 +72,6 @@ class FirestoreAccountingService {
         );
   }
 
-  /// بث لحظي لأصناف المخزون
   Stream<List<InventoryItem>> watchInventoryItems(String companyId) {
     return _inventoryCol(companyId).orderBy('sku').snapshots().map(
           (snap) => snap.docs
@@ -82,7 +80,6 @@ class FirestoreAccountingService {
         );
   }
 
-  /// بث لحظي للقيود اليومية
   Stream<List<JournalEntry>> watchJournalEntries(String companyId) {
     return _journalsCol(companyId)
         .orderBy('date', descending: true)
@@ -94,7 +91,6 @@ class FirestoreAccountingService {
         );
   }
 
-  /// بث لحظي لسجل التدقيق
   Stream<List<AuditLogRecord>> watchAuditLogs(String companyId) {
     return _auditLogsCol(companyId)
         .orderBy('timestamp', descending: true)
@@ -106,7 +102,6 @@ class FirestoreAccountingService {
         );
   }
 
-  /// بث لحظي لأسعار الصرف والفترات المقفلة
   Stream> watchSettings(String companyId) {
     return _settingsDoc(companyId).snapshots().map((doc) => doc.data() ?? {});
   }
