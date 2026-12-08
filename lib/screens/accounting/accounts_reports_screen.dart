@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../models/accounting_models.dart';
 import '../../services/accounting_service.dart';
+import '../../services/firestore_accounting_service.dart';
 
 class AccountsReportsScreen extends StatefulWidget {
   final AccountingService accountingService;
+  final FirestoreAccountingService? firestoreService;
+  final String? companyId;
   final List<AccountNode> accounts;
   final List<InventoryItem> inventoryItems;
   final Map<AppCurrency, double> exchangeRatesToYer;
@@ -13,6 +17,8 @@ class AccountsReportsScreen extends StatefulWidget {
   const AccountsReportsScreen({
     super.key,
     required this.accountingService,
+    this.firestoreService,
+    this.companyId,
     required this.accounts,
     required this.inventoryItems,
     required this.exchangeRatesToYer,
@@ -30,6 +36,52 @@ class _AccountsReportsScreenState extends State<AccountsReportsScreen> {
   static const Color _emeraldAccent = Color(0xFF25D366);
 
   int _selectedLevelFilter = 0; // 0 = الكل، 1..5 = مستوى محدد
+  List<AuditLogRecord> _cloudLogs = [];
+  List<String> _cloudLockedPeriods = [];
+  StreamSubscription<List<AuditLogRecord>>? _logsSub;
+  StreamSubscription<JsonMap>? _settingsSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _cloudLogs = List.from(widget.accountingService.auditLogs);
+    _cloudLockedPeriods = widget.accountingService.lockedPeriods.toList()..sort();
+    _bindCloudStreams();
+  }
+
+  void _bindCloudStreams() {
+    final fs = widget.firestoreService;
+    final cid = widget.companyId;
+    if (fs == null || cid == null) return;
+
+    _logsSub = fs.watchAuditLogs(cid).listen(
+      (logs) {
+        if (!mounted) return;
+        setState(() => _cloudLogs = logs);
+      },
+      onError: (_) {},
+    );
+
+    _settingsSub = fs.watchSettings(cid).listen(
+      (data) {
+        if (!mounted) return;
+        final locked = data['lockedPeriods'];
+        if (locked is List) {
+          setState(() {
+            _cloudLockedPeriods = locked.map((e) => e.toString()).toList()..sort();
+          });
+        }
+      },
+      onError: (_) {},
+    );
+  }
+
+  @override
+  void dispose() {
+    _logsSub?.cancel();
+    _settingsSub?.cancel();
+    super.dispose();
+  }
 
   String _accountTypeArabic(AccountType type) {
     switch (type) {
@@ -56,7 +108,10 @@ class _AccountsReportsScreenState extends State<AccountsReportsScreen> {
         widget.inventoryItems.fold(0.0, (sum, item) => sum + item.totalStockValueYer);
     final rate = widget.exchangeRatesToYer[widget.selectedCurrency] ?? 1.0;
     final convertedInventory = totalInventoryYer / rate;
-    final logs = widget.accountingService.auditLogs;
+    final logs = _cloudLogs.isNotEmpty ? _cloudLogs : widget.accountingService.auditLogs;
+    final lockedPeriods = _cloudLockedPeriods.isNotEmpty
+        ? _cloudLockedPeriods
+        : (widget.accountingService.lockedPeriods.toList()..sort());
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -74,7 +129,6 @@ class _AccountsReportsScreenState extends State<AccountsReportsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ملخص القوائم والمراكز المالية الأساسية
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -104,18 +158,15 @@ class _AccountsReportsScreenState extends State<AccountsReportsScreen> {
                     const SizedBox(height: 6),
                     _buildSummaryRow(
                       label: 'الفترات المالية المقفلة',
-                      value: widget.accountingService.lockedPeriods.isEmpty
+                      value: lockedPeriods.isEmpty
                           ? 'لا توجد فترات مقفلة'
-                          : widget.accountingService.lockedPeriods.join('، '),
+                          : lockedPeriods.join('، '),
                       color: _royalGold,
                     ),
                   ],
                 ),
               ),
-
               const SizedBox(height: 18),
-
-              // تصفية شجرة الحسابات حسب المستويات الـ 5
               Text(
                 'شجرة الحسابات (5 مستويات)',
                 style: GoogleFonts.cairo(color: _royalGold, fontSize: 16, fontWeight: FontWeight.bold),
@@ -135,7 +186,6 @@ class _AccountsReportsScreenState extends State<AccountsReportsScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-
               if (filteredAccounts.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -195,10 +245,7 @@ class _AccountsReportsScreenState extends State<AccountsReportsScreen> {
                         ],
                       ),
                     )),
-
               const SizedBox(height: 18),
-
-              // سجل التدقيق والرقابة
               Text(
                 'سجل التدقيق والعمليات الرقابية (${logs.length})',
                 style: GoogleFonts.cairo(color: _royalGold, fontSize: 16, fontWeight: FontWeight.bold),
