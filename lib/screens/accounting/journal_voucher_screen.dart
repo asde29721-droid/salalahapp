@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../models/accounting_models.dart';
 import '../../services/accounting_service.dart';
+import '../../services/firestore_accounting_service.dart';
 
 class JournalVoucherScreen extends StatefulWidget {
   final AccountingService accountingService;
+  final FirestoreAccountingService? firestoreService;
+  final String? companyId;
   final List<AccountNode> accounts;
   final Map<AppCurrency, double> exchangeRatesToYer;
   final UserRole currentRole;
@@ -13,6 +16,8 @@ class JournalVoucherScreen extends StatefulWidget {
   const JournalVoucherScreen({
     super.key,
     required this.accountingService,
+    this.firestoreService,
+    this.companyId,
     required this.accounts,
     required this.exchangeRatesToYer,
     required this.currentRole,
@@ -57,6 +62,14 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
     _debitController.dispose();
     _creditController.dispose();
     super.dispose();
+  }
+
+  void _syncLatestAuditToCloud() {
+    final fs = widget.firestoreService;
+    final cid = widget.companyId;
+    if (fs != null && cid != null && widget.accountingService.auditLogs.isNotEmpty) {
+      fs.saveAuditLog(cid, widget.accountingService.auditLogs.last).catchError((_) {});
+    }
   }
 
   void _showSnack(String msg, {bool error = false}) {
@@ -131,12 +144,20 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
       return _showSnack(res.errorMessage ?? 'تعذر ترحيل القيد.', error: true);
     }
 
+    final posted = res.data!;
+    final fs = widget.firestoreService;
+    final cid = widget.companyId;
+    if (fs != null && cid != null) {
+      fs.saveJournalEntry(cid, posted).catchError((_) {});
+      _syncLatestAuditToCloud();
+    }
+
     setState(() {
-      _entries.insert(0, res.data!);
+      _entries.insert(0, posted);
       _draftLines.clear();
       _descController.clear();
     });
-    _showSnack('تم اعتماد وترحيل القيد ${res.data!.referenceNumber} بنجاح.');
+    _showSnack('تم اعتماد وترحيل القيد ${posted.referenceNumber} بنجاح.');
   }
 
   void _attemptMutate(JournalEntry entry, String action) {
@@ -148,6 +169,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
       actorRole: widget.currentRole,
     );
     if (!res.isSuccess) {
+      _syncLatestAuditToCloud();
       _showSnack(res.errorMessage ?? 'الإجراء محظور على القيود المرحّلة.', error: true);
     }
   }
@@ -174,7 +196,6 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // بطاقة إنشاء قيد جديد
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -277,10 +298,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 16),
-
-              // سطور القيد الحالية وميزان التوازن بالريال اليمني
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -369,10 +387,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 18),
-
-              // القيود المرحلة المحمية
               Text(
                 'القيود المرحلة (${_entries.length})',
                 style: GoogleFonts.cairo(color: _royalGold, fontSize: 16, fontWeight: FontWeight.bold),
