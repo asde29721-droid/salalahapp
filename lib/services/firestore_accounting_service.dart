@@ -2,25 +2,27 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/accounting_models.dart';
 
+typedef JsonMap = Map<String, dynamic>;
+
 class FirestoreAccountingService {
   final FirebaseFirestore _db;
 
   FirestoreAccountingService({FirebaseFirestore? firestore})
       : _db = firestore ?? FirebaseFirestore.instance;
 
-  CollectionReference> _accountsCol(String companyId) =>
+  CollectionReference<JsonMap> _accountsCol(String companyId) =>
       _db.collection('companies').doc(companyId).collection('accounts');
 
-  CollectionReference> _inventoryCol(String companyId) =>
+  CollectionReference<JsonMap> _inventoryCol(String companyId) =>
       _db.collection('companies').doc(companyId).collection('inventory_items');
 
-  CollectionReference> _journalsCol(String companyId) =>
+  CollectionReference<JsonMap> _journalsCol(String companyId) =>
       _db.collection('companies').doc(companyId).collection('journal_vouchers');
 
-  CollectionReference> _auditLogsCol(String companyId) =>
+  CollectionReference<JsonMap> _auditLogsCol(String companyId) =>
       _db.collection('companies').doc(companyId).collection('audit_logs');
 
-  DocumentReference> _settingsDoc(String companyId) =>
+  DocumentReference<JsonMap> _settingsDoc(String companyId) =>
       _db.collection('companies').doc(companyId).collection('settings').doc('general');
 
   Future<void> ensureDefaultCompanyData({
@@ -102,8 +104,8 @@ class FirestoreAccountingService {
         );
   }
 
-  Stream> watchSettings(String companyId) {
-    return _settingsDoc(companyId).snapshots().map((doc) => doc.data() ?? {});
+  Stream<JsonMap> watchSettings(String companyId) {
+    return _settingsDoc(companyId).snapshots().map((doc) => doc.data() ?? <String, dynamic>{});
   }
 
   Future<void> saveAccount(String companyId, AccountNode account) async {
