@@ -3,7 +3,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'firebase_options.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home_screen.dart';
@@ -15,60 +14,55 @@ void main() {
 
       FlutterError.onError = (FlutterErrorDetails details) {
         FlutterError.presentError(details);
+        CrashStore.setError('${details.exceptionAsString()}\n${details.stack}');
       };
 
-      try {
-        await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform,
-        );
-        runApp(const SalalahApp());
-      } catch (e, stack) {
-        runApp(_CrashFallbackApp(error: '$e\n$stack'));
-      }
+      runApp(const SalalahApp());
     },
     (error, stack) {
-      runApp(_CrashFallbackApp(error: '$error\n$stack'));
+      CrashStore.setError('$error\n$stack');
     },
   );
 }
 
-class _CrashFallbackApp extends StatelessWidget {
-  final String error;
-  const _CrashFallbackApp({required this.error});
+class CrashStore {
+  static final ValueNotifier<String?> lastError = ValueNotifier<String?>(null);
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        backgroundColor: const Color(0xFF0A0A0C),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Text(
-              'تعذر إكمال تشغيل التطبيق:\n\n$error',
-              style: const TextStyle(color: Colors.amber, fontSize: 13),
-              textDirection: TextDirection.ltr,
-            ),
-          ),
-        ),
-      ),
-    );
+  static void setError(String msg) {
+    lastError.value ??= msg;
   }
 }
 
-class SalalahApp extends StatelessWidget {
+class SalalahApp extends StatefulWidget {
   const SalalahApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final baseDark = ThemeData(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: const Color(0xFF0A0A0C),
-    );
+  State<SalalahApp> createState() => _SalalahAppState();
+}
 
+class _SalalahAppState extends State<SalalahApp> {
+  Future<void>? _initFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _initFuture = _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      ).timeout(const Duration(seconds: 12));
+    } catch (e, stack) {
+      CrashStore.setError('Firebase init error:\n$e\n\n$stack');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'صلالة',
+      title: 'صلالة للمحاسبة',
       debugShowCheckedModeBanner: false,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
@@ -76,10 +70,57 @@ class SalalahApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [Locale('ar'), Locale('en')],
-      theme: baseDark.copyWith(
-        textTheme: GoogleFonts.cairoTextTheme(baseDark.textTheme),
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF0A0A0C),
       ),
-      home: const AuthGate(),
+      home: ValueListenableBuilder<String?>(
+        valueListenable: CrashStore.lastError,
+        builder: (context, err, _) {
+          if (err != null) {
+            return CrashScreen(errorText: err);
+          }
+          return FutureBuilder<void>(
+            future: _initFuture,
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) {
+                return const Scaffold(
+                  body: Center(
+                    child: CircularProgressIndicator(color: Color(0xFFD4AF37)),
+                  ),
+                );
+              }
+              return const AuthGate();
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class CrashScreen extends StatelessWidget {
+  final String errorText;
+  const CrashScreen({super.key, required this.errorText});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0A0A0C),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF141418),
+        title: const Text('سبب توقف التطبيق'),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: SelectableText(
+            errorText,
+            textDirection: TextDirection.ltr,
+            style: const TextStyle(color: Colors.amber, fontSize: 13),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -100,17 +141,7 @@ class AuthGate extends StatelessWidget {
           );
         }
         if (snapshot.hasError) {
-          return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  'تعذر التحقق من حالة الدخول:\n${snapshot.error}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          );
+          return CrashScreen(errorText: 'Auth error:\n${snapshot.error}');
         }
         if (snapshot.hasData) return const HomeScreen();
         return const LoginScreen();
