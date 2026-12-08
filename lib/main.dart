@@ -1,30 +1,44 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:webview_flutter/webview_flutter.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import 'package:xml/xml.dart' as xml;
-import 'dart:async';
 import 'firebase_options.dart';
 import 'screens/accounting/accounting_home_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
     runApp(const SalalahApp());
-  } catch (e, stack) {
-    runApp(MaterialApp(
-      home: Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(child: Text('خطأ في التشغيل:\n$e', style: const TextStyle(color: Colors.red))),
+  } catch (e) {
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          backgroundColor: Colors.white,
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                'خطأ في التشغيل:\n$e',
+                style: const TextStyle(color: Colors.red, fontSize: 16),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
       ),
-    ));
+    );
   }
 }
 
@@ -33,6 +47,11 @@ class SalalahApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final baseDark = ThemeData(
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: const Color(0xFF0A0A0C),
+    );
+
     return MaterialApp(
       title: 'صلالة',
       debugShowCheckedModeBanner: false,
@@ -42,10 +61,8 @@ class SalalahApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [Locale('ar'), Locale('en')],
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0A0A0C),
-        textTheme: GoogleFonts.cairoTextTheme(Theme.of(context).textTheme),
+      theme: baseDark.copyWith(
+        textTheme: GoogleFonts.cairoTextTheme(baseDark.textTheme),
       ),
       home: const AuthGate(),
     );
@@ -61,7 +78,24 @@ class AuthGate extends StatelessWidget {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37))));
+          return const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(color: Color(0xFFD4AF37)),
+            ),
+          );
+        }
+        if (snapshot.hasError) {
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'تعذر التحقق من حالة الدخول:\n${snapshot.error}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          );
         }
         if (snapshot.hasData) return const HomeScreen();
         return const LoginScreen();
@@ -85,13 +119,25 @@ class _LoginScreenState extends State<LoginScreen> {
   final GoogleSignIn _googleSignIn = GoogleSignIn();
   bool _isLoading = false;
 
-  void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.red));
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passController.dispose();
+    super.dispose();
   }
 
-  void _login() async {
-    if (_emailController.text.trim().isEmpty || _passController.text.trim().isEmpty) {
-      return _showError('الرجاء إدخال البريد وكلمة المرور');
+  void _showError(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), backgroundColor: Colors.red),
+    );
+  }
+
+  Future<void> _login() async {
+    if (_emailController.text.trim().isEmpty ||
+        _passController.text.trim().isEmpty) {
+      _showError('الرجاء إدخال البريد وكلمة المرور');
+      return;
     }
     setState(() => _isLoading = true);
     try {
@@ -100,15 +146,17 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _passController.text.trim(),
       );
     } catch (e) {
-      if (mounted) _showError('خطأ: $e');
+      _showError('خطأ: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _register() async {
-    if (_emailController.text.trim().isEmpty || _passController.text.trim().isEmpty) {
-      return _showError('الرجاء إدخال البريد وكلمة المرور');
+  Future<void> _register() async {
+    if (_emailController.text.trim().isEmpty ||
+        _passController.text.trim().isEmpty) {
+      _showError('الرجاء إدخال البريد وكلمة المرور');
+      return;
     }
     setState(() => _isLoading = true);
     try {
@@ -117,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _passController.text.trim(),
       );
     } catch (e) {
-      if (mounted) _showError('خطأ: $e');
+      _showError('خطأ: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -128,14 +176,15 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
       if (googleUser == null) return;
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
       await FirebaseAuth.instance.signInWithCredential(credential);
     } catch (e) {
-      if (mounted) _showError('خطأ في جوجل: $e');
+      _showError('خطأ في جوجل: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -150,22 +199,35 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
+              const Icon(
+                Icons.diamond_outlined,
+                size: 80,
+                color: Color(0xFFD4AF37),
+              ),
               const SizedBox(height: 20),
               Text(
                 "صلالة للمحاسبة والشات",
-                style: GoogleFonts.cairo(fontSize: 28, fontWeight: FontWeight.bold, color: const Color(0xFFD4AF37)),
+                style: GoogleFonts.cairo(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFFD4AF37),
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 50),
               TextField(
                 controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(
                   labelText: 'البريد الإلكتروني',
                   labelStyle: TextStyle(color: Colors.white70),
                   prefixIcon: Icon(Icons.email, color: Color(0xFFD4AF37)),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
-                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37), width: 2)),
+                  enabledBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFFD4AF37)),
+                  ),
+                  focusedBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFFD4AF37), width: 2),
+                  ),
                 ),
                 style: const TextStyle(color: Colors.white),
               ),
@@ -177,8 +239,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   labelText: 'كلمة المرور',
                   labelStyle: TextStyle(color: Colors.white70),
                   prefixIcon: Icon(Icons.lock, color: Color(0xFFD4AF37)),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
-                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37), width: 2)),
+                  enabledBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFFD4AF37)),
+                  ),
+                  focusedBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFFD4AF37), width: 2),
+                  ),
                 ),
                 style: const TextStyle(color: Colors.white),
               ),
@@ -193,10 +259,18 @@ class _LoginScreenState extends State<LoginScreen> {
                               backgroundColor: const Color(0xFFD4AF37),
                               foregroundColor: Colors.black,
                               padding: const EdgeInsets.symmetric(vertical: 15),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                             onPressed: _login,
-                            child: const Text('دخول', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                            child: const Text(
+                              'دخول',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 15),
@@ -205,10 +279,18 @@ class _LoginScreenState extends State<LoginScreen> {
                             style: OutlinedButton.styleFrom(
                               side: const BorderSide(color: Color(0xFFD4AF37)),
                               padding: const EdgeInsets.symmetric(vertical: 15),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                             onPressed: _register,
-                            child: const Text('حساب جديد', style: TextStyle(fontSize: 16, color: Color(0xFFD4AF37))),
+                            child: const Text(
+                              'حساب جديد',
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: Color(0xFFD4AF37),
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -228,12 +310,25 @@ class _LoginScreenState extends State<LoginScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  icon: const Icon(Icons.g_mobiledata, size: 35, color: Colors.blue),
-                  label: const Text('تسجيل الدخول بحساب جوجل', style: TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
+                  icon: const Icon(
+                    Icons.g_mobiledata,
+                    size: 35,
+                    color: Colors.blue,
+                  ),
+                  label: const Text(
+                    'تسجيل الدخول بحساب جوجل',
+                    style: TextStyle(
+                      color: Colors.black,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   onPressed: _isLoading ? null : _signInWithGoogle,
                 ),
@@ -261,7 +356,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _handleSecretTap() {
     final now = DateTime.now();
-    if (_lastTapTime == null || now.difference(_lastTapTime!) > const Duration(seconds: 1)) {
+    if (_lastTapTime == null ||
+        now.difference(_lastTapTime!) > const Duration(seconds: 1)) {
       _tapCount = 1;
     } else {
       _tapCount++;
@@ -278,27 +374,59 @@ class _HomeScreenState extends State<HomeScreen> {
     final TextEditingController passController = TextEditingController();
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: const Color(0xFF141418),
-        shape: RoundedRectangleBorder(side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5), borderRadius: BorderRadius.circular(20)),
-        title: const Text('دخول المطورين', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Text(
+          'دخول المطورين',
+          style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: userController, decoration: const InputDecoration(labelText: 'اسم المستخدم', labelStyle: TextStyle(color: Colors.white70))),
-            TextField(controller: passController, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'كلمة المرور', labelStyle: TextStyle(color: Colors.white70))),
+            TextField(
+              controller: userController,
+              decoration: const InputDecoration(
+                labelText: 'اسم المستخدم',
+                labelStyle: TextStyle(color: Colors.white70),
+              ),
+            ),
+            TextField(
+              controller: passController,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'كلمة المرور',
+                labelStyle: TextStyle(color: Colors.white70),
+              ),
+            ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء', style: TextStyle(color: Colors.redAccent))),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text(
+              'إلغاء',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFD4AF37),
+              foregroundColor: Colors.black,
+            ),
             onPressed: () {
-              if (userController.text == 'admin' && passController.text == '7777777777') {
-                Navigator.pop(context);
+              if (userController.text == 'admin' &&
+                  passController.text == '7777777777') {
+                Navigator.pop(dialogContext);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const AccountingHomeScreen()),
+                  MaterialPageRoute(
+                    builder: (context) => const AccountingHomeScreen(),
+                  ),
                 );
               }
             },
@@ -320,9 +448,11 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.logout, color: Colors.white54),
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
-              await GoogleSignIn().signOut();
+              try {
+                await GoogleSignIn().signOut();
+              } catch (_) {}
             },
-          )
+          ),
         ],
       ),
       body: SafeArea(
@@ -333,9 +463,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text("صلالة للمحاسبة والشات", style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
+                    Text(
+                      "صلالة للمحاسبة والشات",
+                      style: TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFD4AF37),
+                      ),
+                    ),
                     SizedBox(height: 20),
-                    Icon(Icons.diamond_outlined, size: 80, color: Color(0xFFD4AF37)),
+                    Icon(
+                      Icons.diamond_outlined,
+                      size: 80,
+                      color: Color(0xFFD4AF37),
+                    ),
                   ],
                 ),
               ),
@@ -346,19 +487,56 @@ class _HomeScreenState extends State<HomeScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   GestureDetector(
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const SalalahChatScreen())),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const SalalahChatScreen(),
+                      ),
+                    ),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                      decoration: BoxDecoration(border: Border.all(color: const Color(0xFF25D366), width: 1.5), borderRadius: BorderRadius.circular(15)),
-                      child: const Text('صلالة شات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF25D366))),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: const Color(0xFF25D366),
+                          width: 1.5,
+                        ),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: const Text(
+                        'صلالة شات',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF25D366),
+                        ),
+                      ),
                     ),
                   ),
                   GestureDetector(
                     onTap: _handleSecretTap,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                      decoration: BoxDecoration(border: Border.all(color: const Color(0xFFD4AF37), width: 1.5), borderRadius: BorderRadius.circular(15)),
-                      child: const Text('صلالة للمحاسبة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: const Color(0xFFD4AF37),
+                          width: 1.5,
+                        ),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: const Text(
+                        'صلالة للمحاسبة',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFD4AF37),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -382,7 +560,7 @@ class SalalahChatScreen extends StatefulWidget {
 
 class _SalalahChatScreenState extends State<SalalahChatScreen> {
   bool _isYoutubeOpen = false;
-  late WebViewController _youtubeController;
+  late final WebViewController _youtubeController;
 
   @override
   void initState() {
@@ -392,10 +570,14 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
       ..loadRequest(Uri.parse('https://m.youtube.com'));
   }
 
-  void _launchURL(String url) async {
+  Future<void> _launchURL(String url) async {
     final Uri uri = Uri.parse(url);
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يمكن فتح الرابط')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لا يمكن فتح الرابط')),
+        );
+      }
     }
   }
 
@@ -409,7 +591,10 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
         backgroundColor: const Color(0xFFECE5DD),
         appBar: AppBar(
           backgroundColor: const Color(0xFF075E54),
-          title: const Text('صلالة شات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          title: const Text(
+            'صلالة شات',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
           actions: [
             IconButton(
               icon: const Icon(Icons.refresh, color: Colors.white),
@@ -417,12 +602,17 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
               onPressed: () {
                 if (_isYoutubeOpen) {
                   _youtubeController.reload();
+                } else {
+                  setState(() {});
                 }
               },
             ),
             IconButton(
               icon: const Icon(Icons.public, color: Colors.white),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NewsScreen())),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const NewsScreen()),
+              ),
             ),
             IconButton(
               icon: const Icon(Icons.play_circle_fill, color: Colors.white),
@@ -430,7 +620,8 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.facebook, color: Colors.white),
-              onPressed: () => _launchURL('https://www.facebook.com/share/1AMaQVxWKz/'),
+              onPressed: () =>
+                  _launchURL('https://www.facebook.com/share/1AMaQVxWKz/'),
             ),
           ],
         ),
@@ -450,7 +641,8 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
                         children: [
                           IconButton(
                             icon: const Icon(Icons.close, color: Colors.white),
-                            onPressed: () => setState(() => _isYoutubeOpen = false),
+                            onPressed: () =>
+                                setState(() => _isYoutubeOpen = false),
                           ),
                         ],
                       ),
@@ -466,25 +658,76 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
               ),
             Expanded(
               child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance.collection('users').snapshots(),
+                stream: FirebaseFirestore.instance
+                    .collection('users')
+                    .snapshots(),
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                    return const Center(child: Text('لا يوجد مستخدمون آخرون حالياً', style: TextStyle(color: Colors.grey)));
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
                   }
-                  final users = snapshot.data!.docs.where((doc) => doc.id != currentUser?.uid).toList();
-                  if (users.isEmpty) return const Center(child: Text('أنت المستخدم الوحيد المسجل حالياً', style: TextStyle(color: Colors.grey)));
+                  if (snapshot.hasError) {
+                    return const Center(
+                      child: Text(
+                        'تعذر تحميل قائمة المستخدمين حالياً',
+                        style: TextStyle(color: Colors.black54),
+                      ),
+                    );
+                  }
+                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'لا يوجد مستخدمون آخرون حالياً',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    );
+                  }
+                  final users = snapshot.data!.docs
+                      .where((doc) => doc.id != currentUser?.uid)
+                      .toList();
+                  if (users.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'أنت المستخدم الوحيد المسجل حالياً',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    );
+                  }
 
                   return ListView.builder(
                     itemCount: users.length,
                     itemBuilder: (context, index) {
                       final user = users[index];
-                      final email = user['email'] ?? 'مستخدم غير معروف';
+                      final data = user.data() as Map<String, dynamic>?;
+                      final email =
+                          (data?['email'] as String?) ?? 'مستخدم غير معروف';
                       return ListTile(
-                        leading: CircleAvatar(backgroundColor: const Color(0xFF075E54), child: Text(email[0].toUpperCase(), style: const TextStyle(color: Colors.white))),
-                        title: Text(email, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
-                        subtitle: const Text('اضغط لبدء المحادثة', style: TextStyle(color: Colors.grey)),
-                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => ChatRoomScreen(receiverEmail: email, receiverId: user.id))),
+                        leading: CircleAvatar(
+                          backgroundColor: const Color(0xFF075E54),
+                          child: Text(
+                            email.isNotEmpty ? email[0].toUpperCase() : '?',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                        title: Text(
+                          email,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'اضغط لبدء المحادثة',
+                          style: TextStyle(color: Colors.grey),
+                        ),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => ChatRoomScreen(
+                              receiverEmail: email,
+                              receiverId: user.id,
+                            ),
+                          ),
+                        ),
                       );
                     },
                   );
@@ -522,7 +765,11 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
 class ChatRoomScreen extends StatefulWidget {
   final String receiverEmail;
   final String receiverId;
-  const ChatRoomScreen({super.key, required this.receiverEmail, required this.receiverId});
+  const ChatRoomScreen({
+    super.key,
+    required this.receiverEmail,
+    required this.receiverId,
+  });
 
   @override
   State<ChatRoomScreen> createState() => _ChatRoomScreenState();
@@ -532,13 +779,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _msgController = TextEditingController();
   final _currentUser = FirebaseAuth.instance.currentUser;
 
-  void _sendMessage() async {
-    if (_msgController.text.trim().isEmpty) return;
+  @override
+  void dispose() {
+    _msgController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendMessage() async {
+    if (_msgController.text.trim().isEmpty || _currentUser == null) return;
     final msg = _msgController.text.trim();
     _msgController.clear();
     await FirebaseFirestore.instance.collection('messages').add({
-      'senderId': _currentUser!.uid,
-      'senderEmail': _currentUser!.email,
+      'senderId': _currentUser.uid,
+      'senderEmail': _currentUser.email,
       'receiverId': widget.receiverId,
       'message': msg,
       'timestamp': FieldValue.serverTimestamp(),
@@ -547,6 +800,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final currentUser = _currentUser;
+    if (currentUser == null) {
+      return const Scaffold(body: Center(child: Text('يرجى تسجيل الدخول')));
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFFECE5DD),
       appBar: AppBar(
@@ -554,13 +812,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.receiverEmail, style: const TextStyle(fontSize: 16, color: Colors.white)),
-            const Text('متصل الآن', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            Text(
+              widget.receiverEmail,
+              style: const TextStyle(fontSize: 16, color: Colors.white),
+            ),
+            const Text(
+              'متصل الآن',
+              style: TextStyle(fontSize: 12, color: Colors.white70),
+            ),
           ],
         ),
         actions: [
-          IconButton(icon: const Icon(Icons.call, color: Colors.white), onPressed: () {}),
-          IconButton(icon: const Icon(Icons.videocam, color: Colors.white), onPressed: () {}),
+          IconButton(
+            icon: const Icon(Icons.call, color: Colors.white),
+            onPressed: () {},
+          ),
+          IconButton(
+            icon: const Icon(Icons.videocam, color: Colors.white),
+            onPressed: () {},
+          ),
         ],
       ),
       body: Column(
@@ -569,29 +839,51 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             child: StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('messages')
-                  .where('senderId', whereIn: [_currentUser!.uid, widget.receiverId])
+                  .where('senderId', whereIn: [currentUser.uid, widget.receiverId])
                   .orderBy('timestamp', descending: true)
                   .snapshots(),
               builder: (context, snapshot) {
-                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-                final messages = snapshot.data!.docs.where((doc) =>
-                    (doc['senderId'] == _currentUser!.uid && doc['receiverId'] == widget.receiverId) ||
-                    (doc['senderId'] == widget.receiverId && doc['receiverId'] == _currentUser!.uid)).toList();
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final messages = snapshot.data!.docs.where((doc) {
+                  final data = doc.data() as Map<String, dynamic>?;
+                  final senderId = data?['senderId'];
+                  final receiverId = data?['receiverId'];
+                  return (senderId == currentUser.uid &&
+                          receiverId == widget.receiverId) ||
+                      (senderId == widget.receiverId &&
+                          receiverId == currentUser.uid);
+                }).toList();
 
                 return ListView.builder(
                   reverse: true,
                   padding: const EdgeInsets.all(10),
                   itemCount: messages.length,
                   itemBuilder: (context, index) {
-                    final msg = messages[index];
-                    final isMe = msg['senderId'] == _currentUser!.uid;
+                    final data =
+                        messages[index].data() as Map<String, dynamic>?;
+                    final isMe = data?['senderId'] == currentUser.uid;
                     return Align(
-                      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                      alignment:
+                          isMe ? Alignment.centerRight : Alignment.centerLeft,
                       child: Container(
                         margin: const EdgeInsets.symmetric(vertical: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(color: isMe ? const Color(0xFFDCF8C6) : Colors.white, borderRadius: BorderRadius.circular(15)),
-                        child: Text(msg['message'], style: const TextStyle(color: Colors.black, fontSize: 16)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isMe ? const Color(0xFFDCF8C6) : Colors.white,
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: Text(
+                          (data?['message'] as String?) ?? '',
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontSize: 16,
+                          ),
+                        ),
                       ),
                     );
                   },
@@ -606,10 +898,20 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               children: [
                 Expanded(
                   child: Container(
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(25)),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(25),
+                    ),
                     child: TextField(
                       controller: _msgController,
-                      decoration: const InputDecoration(hintText: 'اكتب رسالة...', border: InputBorder.none, contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 15)),
+                      decoration: const InputDecoration(
+                        hintText: 'اكتب رسالة...',
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 15,
+                        ),
+                      ),
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _sendMessage(),
                     ),
@@ -618,7 +920,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 const SizedBox(width: 8),
                 CircleAvatar(
                   backgroundColor: const Color(0xFF25D366),
-                  child: IconButton(icon: const Icon(Icons.send, color: Colors.white), onPressed: _sendMessage),
+                  child: IconButton(
+                    icon: const Icon(Icons.send, color: Colors.white),
+                    onPressed: _sendMessage,
+                  ),
                 ),
               ],
             ),
@@ -637,7 +942,11 @@ class _NewsItem {
   final String link;
   final String date;
 
-  const _NewsItem({required this.title, required this.link, required this.date});
+  const _NewsItem({
+    required this.title,
+    required this.link,
+    required this.date,
+  });
 }
 
 class NewsScreen extends StatefulWidget {
@@ -649,16 +958,27 @@ class NewsScreen extends StatefulWidget {
 
 class _NewsScreenState extends State<NewsScreen> {
   final _channels = [
-    {'name': 'الجزيرة', 'url': 'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9'},
+    {
+      'name': 'الجزيرة',
+      'url':
+          'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9',
+    },
     {'name': 'العربية', 'url': 'https://www.alarabiya.net/tools/rss'},
     {'name': 'BBC عربي', 'url': 'https://feeds.bbci.co.uk/arabic/rss.xml'},
-    {'name': 'سكاي نيوز', 'url': 'https://www.skynewsarabia.com/web/rss/2/rss.xml'},
+    {
+      'name': 'سكاي نيوز',
+      'url': 'https://www.skynewsarabia.com/web/rss/2/rss.xml',
+    },
     {'name': 'رويترز عربي', 'url': 'https://www.reuters.com/ar/rss'},
     {'name': 'فرانس 24 عربي', 'url': 'https://www.france24.com/ar/rss'},
     {'name': 'Al Jazeera', 'url': 'https://www.aljazeera.com/xml/rss/all.xml'},
     {'name': 'BBC News', 'url': 'https://feeds.bbci.co.uk/news/rss.xml'},
     {'name': 'CNN', 'url': 'http://rss.cnn.com/rss/edition.rss'},
-    {'name': 'Reuters', 'url': 'https://www.reutersagency.com/feed/?best-topics=world&post_type=best'},
+    {
+      'name': 'Reuters',
+      'url':
+          'https://www.reutersagency.com/feed/?best-topics=world&post_type=best',
+    },
     {'name': 'Sky News', 'url': 'https://feeds.skynews.com/feeds/rss/world.xml'},
     {'name': 'France 24', 'url': 'https://www.france24.com/en/rss'},
   ];
@@ -671,7 +991,10 @@ class _NewsScreenState extends State<NewsScreen> {
         backgroundColor: const Color(0xFF0A0A0C),
         appBar: AppBar(
           backgroundColor: const Color(0xFF075E54),
-          title: const Text('غرفة الأخبار العالمية', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          title: const Text(
+            'غرفة الأخبار العالمية',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
           bottom: TabBar(
             isScrollable: true,
             indicatorColor: const Color(0xFFD4AF37),
@@ -685,7 +1008,9 @@ class _NewsScreenState extends State<NewsScreen> {
             const NewsTicker(),
             Expanded(
               child: TabBarView(
-                children: _channels.map((c) => NewsListView(feedUrl: c['url']!)).toList(),
+                children: _channels
+                    .map((c) => NewsListView(feedUrl: c['url']!))
+                    .toList(),
               ),
             ),
           ],
@@ -712,6 +1037,7 @@ class _NewsTickerState extends State<NewsTicker> {
     super.initState();
     _fetchHeadlines();
     _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
+      if (!mounted || _headlines.isEmpty) return;
       if (_currentPage < _headlines.length - 1) {
         _currentPage++;
       } else {
@@ -729,18 +1055,31 @@ class _NewsTickerState extends State<NewsTicker> {
 
   Future<void> _fetchHeadlines() async {
     try {
-      final response = await http.get(Uri.parse('https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9'));
-      if (response.statusCode == 200) {
+      final response = await http.get(
+        Uri.parse(
+          'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9',
+        ),
+      );
+      if (response.statusCode == 200 && mounted) {
         final document = xml.XmlDocument.parse(response.body);
         final items = document.findAllElements('item').take(10);
+        final titles = items
+            .map((node) => node.findElements('title').first.innerText.trim())
+            .where((t) => t.isNotEmpty)
+            .toList();
+        if (titles.isNotEmpty) {
+          setState(() {
+            _currentPage = 0;
+            _headlines = titles;
+          });
+        }
+      }
+    } catch (_) {
+      if (mounted) {
         setState(() {
-          _headlines = items.map((node) => node.findElements('title').first.text).toList();
+          _headlines = ['تعذر جلب الأخبار العاجلة حالياً.'];
         });
       }
-    } catch (e) {
-      setState(() {
-        _headlines = ['تعذر جلب الأخبار العاجلة حالياً.'];
-      });
     }
   }
 
@@ -761,7 +1100,13 @@ class _NewsTickerState extends State<NewsTicker> {
         children: [
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 10),
-            child: Text('عاجل:', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: Text(
+              'عاجل:',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
           Expanded(
             child: PageView.builder(
@@ -810,16 +1155,36 @@ class _NewsListViewState extends State<NewsListView> {
         final document = xml.XmlDocument.parse(response.body);
         final items = document.findAllElements('item');
         return items
-            .map((node) => _NewsItem(
-                  title: node.findElements('title').isNotEmpty ? node.findElements('title').first.innerText.trim() : '',
-                  link: node.findElements('link').isNotEmpty ? node.findElements('link').first.innerText.trim() : '',
-                  date: node.findElements('pubDate').isNotEmpty ? node.findElements('pubDate').first.innerText.trim() : '',
-                ))
+            .map(
+              (node) => _NewsItem(
+                title: node.findElements('title').isNotEmpty
+                    ? node.findElements('title').first.innerText.trim()
+                    : '',
+                link: node.findElements('link').isNotEmpty
+                    ? node.findElements('link').first.innerText.trim()
+                    : '',
+                date: node.findElements('pubDate').isNotEmpty
+                    ? node.findElements('pubDate').first.innerText.trim()
+                    : '',
+              ),
+            )
             .where((item) => item.title.isNotEmpty && item.link.isNotEmpty)
             .toList();
       }
-    } catch (_) {}
-    return [];
+      return [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _openArticle(String url) async {
+    final uri = Uri.parse(url);
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
+        mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح الخبر')),
+      );
+    }
   }
 
   @override
@@ -828,44 +1193,45 @@ class _NewsListViewState extends State<NewsListView> {
       future: _newsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37)));
+          return const Center(
+            child: CircularProgressIndicator(color: Color(0xFFD4AF37)),
+          );
         }
-        if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Center(child: Text('لا توجد أخبار متاحة حالياً', style: TextStyle(color: Colors.white54)));
+        final newsList = snapshot.data ?? [];
+        if (newsList.isEmpty) {
+          return const Center(
+            child: Text(
+              'لا توجد أخبار متاحة حالياً',
+              style: TextStyle(color: Colors.white70),
+            ),
+          );
         }
-
-        return ListView.builder(
+        return ListView.separated(
           padding: const EdgeInsets.all(12),
-          itemCount: snapshot.data!.length,
+          itemCount: newsList.length,
+          separatorBuilder: (_, __) => const Divider(color: Colors.white12),
           itemBuilder: (context, index) {
-            final newsItem = snapshot.data![index];
-            return Card(
-              color: const Color(0xFF141418),
-              margin: const EdgeInsets.only(bottom: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(15),
-                side: const BorderSide(color: Color(0x33D4AF37), width: 1),
+            final item = newsList[index];
+            return ListTile(
+              title: Text(
+                item.title,
+                style: const TextStyle(color: Colors.white, fontSize: 15),
               ),
-              child: ListTile(
-                contentPadding: const EdgeInsets.all(12),
-                title: Text(
-                  newsItem.title,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                ),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 8.0),
-                  child: Text(newsItem.date, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                ),
-                trailing: const Icon(Icons.arrow_forward_ios, color: Color(0xFFD4AF37), size: 16),
-                onTap: () async {
-                  final Uri uri = Uri.parse(newsItem.link);
-                  if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يمكن فتح الخبر')));
-                    }
-                  }
-                },
+              subtitle: item.date.isNotEmpty
+                  ? Text(
+                      item.date,
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 12,
+                      ),
+                    )
+                  : null,
+              trailing: const Icon(
+                Icons.open_in_new,
+                color: Color(0xFFD4AF37),
+                size: 18,
               ),
+              onTap: () => _openArticle(item.link),
             );
           },
         );
