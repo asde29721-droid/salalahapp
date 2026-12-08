@@ -33,6 +33,7 @@ enum UserRole {
 enum EntryStatus {
   draft,
   posted,
+  locked,
   reversed,
 }
 
@@ -235,7 +236,7 @@ class InventoryItem {
   }
 }
 
-class AuditLogEntry {
+class AuditLogRecord {
   final String id;
   final DateTime timestamp;
   final String actorId;
@@ -246,7 +247,7 @@ class AuditLogEntry {
   final String entityId;
   final String details;
 
-  const AuditLogEntry({
+  const AuditLogRecord({
     required this.id,
     required this.timestamp,
     required this.actorId,
