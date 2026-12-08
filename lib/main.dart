@@ -126,8 +126,15 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) return;
+      if (googleUser == null) {
+        if (mounted) _showError('تم إلغاء تسجيل الدخول بحساب جوجل');
+        return;
+      }
       final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      if (googleAuth.accessToken == null && googleAuth.idToken == null) {
+        if (mounted) _showError('تعذر الحصول على بيانات التحقق من حساب جوجل');
+        return;
+      }
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
@@ -651,17 +658,17 @@ class NewsScreen extends StatefulWidget {
 }
 
 class _NewsScreenState extends State<NewsScreen> {
-  final List<Map<String, String>> _channels = [
+  final List> _channels = [
     {'name': 'الجزيرة', 'url': 'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9'},
-    {'name': 'العربية', 'url': 'https://www.alarabiya.net/tools/rss'},
+    {'name': 'العربية', 'url': 'https://www.alarabiya.net/.mrss/ar.xml'},
     {'name': 'BBC عربي', 'url': 'https://feeds.bbci.co.uk/arabic/rss.xml'},
-    {'name': 'سكاي نيوز', 'url': 'https://www.skynewsarabia.com/web/rss/2/rss.xml'},
+    {'name': 'سكاي نيوز', 'url': 'https://www.skynewsarabia.com/rss.xml'},
     {'name': 'رويترز عربي', 'url': 'https://www.reuters.com/ar/rss'},
     {'name': 'فرانس 24 عربي', 'url': 'https://www.france24.com/ar/rss'},
     {'name': 'Al Jazeera', 'url': 'https://www.aljazeera.com/xml/rss/all.xml'},
     {'name': 'BBC News', 'url': 'https://feeds.bbci.co.uk/news/rss.xml'},
     {'name': 'CNN', 'url': 'http://rss.cnn.com/rss/edition.rss'},
-    {'name': 'Reuters', 'url': 'https://www.reutersagency.com/feed/?best-topics=world&post_type=best'},
+    {'name': 'Reuters', 'url': 'https://news.google.com/rss/search?q=when:24h+site:reuters.com&ceid=US:en&hl=en-US&gl=US'},
     {'name': 'Sky News', 'url': 'https://feeds.skynews.com/feeds/rss/world.xml'},
     {'name': 'France 24', 'url': 'https://www.france24.com/en/rss'},
   ];
@@ -801,7 +808,7 @@ class NewsListView extends StatefulWidget {
 }
 
 class _NewsListViewState extends State<NewsListView> {
-  late Future<List<Map<String, String>>> _newsFuture;
+  late Future<List>> _newsFuture;
 
   @override
   void initState() {
@@ -809,29 +816,74 @@ class _NewsListViewState extends State<NewsListView> {
     _newsFuture = _fetchNews();
   }
 
-  Future<List<Map<String, String>>> _fetchNews() async {
-    try {
-      final response = await http.get(Uri.parse(widget.feedUrl));
-      if (response.statusCode == 200) {
-        final document = xml.XmlDocument.parse(response.body);
-        final items = document.findAllElements('item');
-        return items.map((node) {
-          return {
-            'title': node.findElements('title').first.text,
-            'link': node.findElements('link').first.text,
-            'date': node.findElements('pubDate').isNotEmpty ? node.findElements('pubDate').first.text : '',
-          };
-        }).toList();
+  Future<List>> _fetchNews() async {
+    final List<String> candidateUrls = [widget.feedUrl];
+    if (widget.feedUrl.contains('alarabiya.net')) {
+      candidateUrls.addAll([
+        'https://www.alarabiya.net/.mrss/ar/arab-and-world.xml',
+        'https://www.alarabiya.net/.mrss/ar/middle-east.xml',
+      ]);
+    } else if (widget.feedUrl.contains('skynewsarabia.com')) {
+      candidateUrls.addAll([
+        'https://www.skynewsarabia.com/rss.xml',
+        'https://www.skynewsarabia.com/web/rss/1/rss.xml',
+      ]);
+    } else if (widget.feedUrl.contains('reuters.com')) {
+      candidateUrls.add(
+        'https://news.google.com/rss/search?q=site:reuters.com&hl=en-US&gl=US&ceid=US:en',
+      );
+    }
+
+    for (final url in candidateUrls) {
+      try {
+        final response = await http.get(
+          Uri.parse(url),
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Mobile; Flutter RSS Reader)',
+            'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+          },
+        ).timeout(const Duration(seconds: 12));
+
+        if (response.statusCode == 200 && response.body.trim().isNotEmpty) {
+          final document = xml.XmlDocument.parse(response.body);
+          final items = document.findAllElements('item');
+          final parsed = >[];
+
+          for (final node in items) {
+            final titleNodes = node.findElements('title');
+            final linkNodes = node.findElements('link');
+            final dateNodes = node.findElements('pubDate');
+
+            final title = titleNodes.isNotEmpty ? titleNodes.first.innerText.trim() : '';
+            String link = linkNodes.isNotEmpty ? linkNodes.first.innerText.trim() : '';
+            if (link.isEmpty && linkNodes.isNotEmpty) {
+              link = linkNodes.first.getAttribute('href')?.trim() ?? '';
+            }
+            final date = dateNodes.isNotEmpty ? dateNodes.first.innerText.trim() : '';
+
+            if (title.isNotEmpty && link.isNotEmpty) {
+              parsed.add({
+                'title': title,
+                'link': link,
+                'date': date,
+              });
+            }
+          }
+
+          if (parsed.isNotEmpty) {
+            return parsed;
+          }
+        }
+      } catch (_) {
+        continue;
       }
-    } catch (e) {
-      return [];
     }
     return [];
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<Map<String, String>>>(
+    return FutureBuilder<List>>(
       future: _newsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -867,7 +919,9 @@ class _NewsListViewState extends State<NewsListView> {
                 onTap: () async {
                   final Uri uri = Uri.parse(newsItem['link']!);
                   if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يمكن فتح الخبر')));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يمكن فتح الخبر')));
+                    }
                   }
                 },
               ),
