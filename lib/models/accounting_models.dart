@@ -1,92 +1,61 @@
 enum AppCurrency {
-  yer, // العملة الأساسية: الريال اليمني
-  usd, // الدولار الأمريكي
-  eur, // اليورو
-  aed, // الدرهم الإماراتي
-  sar, // الريال السعودي
-}
+  yer('YER', 'الريال اليمني', 'ر.ي'),
+  usd('USD', 'الدولار الأمريكي', '\$'),
+  sar('SAR', 'الريال السعودي', 'ر.س'),
+  aed('AED', 'الدرهم الإماراتي', 'د.إ'),
+  eur('EUR', 'اليورو', '€');
 
-extension AppCurrencyExtension on AppCurrency {
-  String get code {
-    switch (this) {
-      case AppCurrency.yer:
-        return 'YER';
-      case AppCurrency.usd:
-        return 'USD';
-      case AppCurrency.eur:
-        return 'EUR';
-      case AppCurrency.aed:
-        return 'AED';
-      case AppCurrency.sar:
-        return 'SAR';
-    }
-  }
+  final String code;
+  final String arabicName;
+  final String symbol;
 
-  String get arabicName {
-    switch (this) {
-      case AppCurrency.yer:
-        return 'ريال يمني';
-      case AppCurrency.usd:
-        return 'دولار أمريكي';
-      case AppCurrency.eur:
-        return 'يورو';
-      case AppCurrency.aed:
-        return 'درهم إماراتي';
-      case AppCurrency.sar:
-        return 'ريال سعودي';
-    }
-  }
-
-  String get symbol {
-    switch (this) {
-      case AppCurrency.yer:
-        return 'ر.ي';
-      case AppCurrency.usd:
-        return '\$';
-      case AppCurrency.eur:
-        return '€';
-      case AppCurrency.aed:
-        return 'د.إ';
-      case AppCurrency.sar:
-        return 'ر.س';
-    }
-  }
-}
-
-enum UserRole {
-  owner,    // مالك النظام (صلاحيات كاملة + إقفال فترات + إدارة الصلاحيات)
-  employee, // موظف (صلاحيات محددة حسب الدور)
+  const AppCurrency(this.code, this.arabicName, this.symbol);
 }
 
 enum AccountType {
-  asset,     // أصول
-  liability, // التزامات / خصوم
-  equity,    // حقوق ملكية
-  revenue,   // إيرادات
-  expense,   // مصروفات
+  asset,
+  liability,
+  equity,
+  revenue,
+  expense,
+}
+
+enum NormalBalance {
+  debit,
+  credit,
+}
+
+enum UserRole {
+  owner,
+  employee,
 }
 
 enum EntryStatus {
-  draft,  // مسودة
-  posted, // مرحّل (محمي من الحذف أو التعديل المباشر)
-  locked, // مقفل ضمن فترة مالية مغلقة
+  draft,
+  posted,
+  reversed,
 }
 
 enum VoucherType {
-  receipt, // سند قبض
-  payment, // سند صرف
-  journal, // قيد يومية عام
+  journal,
+  receipt,
+  payment,
+  inventoryPurchase,
+  inventorySale,
+  reversal,
 }
 
 class AccountNode {
   final String id;
   final String code;
   final String name;
-  final int level; // من 1 إلى 5
+  final int level; // 1 إلى 5
   final String? parentId;
   final AccountType type;
+  final NormalBalance normalBalance;
   final AppCurrency currency;
-  final bool allowsDirectPosting; // هل يقبل حركة مباشرة أم تجميعي فقط
+  final bool allowsDirectPosting;
+  final double openingBalanceYer;
 
   const AccountNode({
     required this.id,
@@ -95,28 +64,57 @@ class AccountNode {
     required this.level,
     this.parentId,
     required this.type,
+    NormalBalance? normalBalance,
     this.currency = AppCurrency.yer,
-    this.allowsDirectPosting = true,
-  });
+    required this.allowsDirectPosting,
+    this.openingBalanceYer = 0.0,
+  }) : normalBalance = normalBalance ??
+            ((type == AccountType.asset || type == AccountType.expense)
+                ? NormalBalance.debit
+                : NormalBalance.credit);
+
+  AccountNode copyWith({
+    String? id,
+    String? code,
+    String? name,
+    int? level,
+    String? parentId,
+    AccountType? type,
+    NormalBalance? normalBalance,
+    AppCurrency? currency,
+    bool? allowsDirectPosting,
+    double? openingBalanceYer,
+  }) {
+    return AccountNode(
+      id: id ?? this.id,
+      code: code ?? this.code,
+      name: name ?? this.name,
+      level: level ?? this.level,
+      parentId: parentId ?? this.parentId,
+      type: type ?? this.type,
+      normalBalance: normalBalance ?? this.normalBalance,
+      currency: currency ?? this.currency,
+      allowsDirectPosting: allowsDirectPosting ?? this.allowsDirectPosting,
+      openingBalanceYer: openingBalanceYer ?? this.openingBalanceYer,
+    );
+  }
 }
 
 class JournalLine {
   final String accountId;
   final String accountName;
-  final double debitForeign;  // مدين بالعملة المختارة للحركة
-  final double creditForeign; // دائن بالعملة المختارة للحركة
+  final double debitForeign;
+  final double creditForeign;
   final AppCurrency currency;
-  final double exchangeRateToYer; // سعر الصرف مقابل الريال اليمني وقت الحركة
-  final String? note;
+  final double exchangeRateToYer;
 
   const JournalLine({
     required this.accountId,
     required this.accountName,
-    this.debitForeign = 0.0,
-    this.creditForeign = 0.0,
+    required this.debitForeign,
+    required this.creditForeign,
     required this.currency,
     required this.exchangeRateToYer,
-    this.note,
   });
 
   double get debitYer => debitForeign * exchangeRateToYer;
@@ -133,6 +131,10 @@ class JournalEntry {
   final EntryStatus status;
   final String createdBy;
   final DateTime createdAt;
+  final String? postedBy;
+  final DateTime? postedAt;
+  final String? reversalOfEntryId;
+  final double fxDifferenceYer;
 
   const JournalEntry({
     required this.id,
@@ -141,14 +143,50 @@ class JournalEntry {
     required this.voucherType,
     required this.description,
     required this.lines,
-    this.status = EntryStatus.draft,
+    required this.status,
     required this.createdBy,
     required this.createdAt,
+    this.postedBy,
+    this.postedAt,
+    this.reversalOfEntryId,
+    this.fxDifferenceYer = 0.0,
   });
 
   double get totalDebitYer => lines.fold(0.0, (sum, line) => sum + line.debitYer);
   double get totalCreditYer => lines.fold(0.0, (sum, line) => sum + line.creditYer);
-  bool get isBalanced => (totalDebitYer - totalCreditYer).abs() < 0.0001;
+  bool get isBalancedYer => (totalDebitYer - totalCreditYer).abs() < 0.0001;
+
+  JournalEntry copyWith({
+    String? id,
+    String? referenceNumber,
+    DateTime? date,
+    VoucherType? voucherType,
+    String? description,
+    List<JournalLine>? lines,
+    EntryStatus? status,
+    String? createdBy,
+    DateTime? createdAt,
+    String? postedBy,
+    DateTime? postedAt,
+    String? reversalOfEntryId,
+    double? fxDifferenceYer,
+  }) {
+    return JournalEntry(
+      id: id ?? this.id,
+      referenceNumber: referenceNumber ?? this.referenceNumber,
+      date: date ?? this.date,
+      voucherType: voucherType ?? this.voucherType,
+      description: description ?? this.description,
+      lines: lines ?? this.lines,
+      status: status ?? this.status,
+      createdBy: createdBy ?? this.createdBy,
+      createdAt: createdAt ?? this.createdAt,
+      postedBy: postedBy ?? this.postedBy,
+      postedAt: postedAt ?? this.postedAt,
+      reversalOfEntryId: reversalOfEntryId ?? this.reversalOfEntryId,
+      fxDifferenceYer: fxDifferenceYer ?? this.fxDifferenceYer,
+    );
+  }
 }
 
 class InventoryItem {
@@ -157,7 +195,7 @@ class InventoryItem {
   final String name;
   final String unit;
   final double quantityOnHand;
-  final double weightedAvgCostYer; // المتوسط المرجح للتكلفة بالريال اليمني
+  final double weightedAvgCostYer;
   final double salePriceYer;
   final AppCurrency preferredCurrency;
 
@@ -166,35 +204,75 @@ class InventoryItem {
     required this.sku,
     required this.name,
     required this.unit,
-    this.quantityOnHand = 0.0,
-    this.weightedAvgCostYer = 0.0,
-    this.salePriceYer = 0.0,
-    this.preferredCurrency = AppCurrency.yer,
+    required this.quantityOnHand,
+    required this.weightedAvgCostYer,
+    required this.salePriceYer,
+    required this.preferredCurrency,
   });
 
   double get totalStockValueYer => quantityOnHand * weightedAvgCostYer;
+
+  InventoryItem copyWith({
+    String? id,
+    String? sku,
+    String? name,
+    String? unit,
+    double? quantityOnHand,
+    double? weightedAvgCostYer,
+    double? salePriceYer,
+    AppCurrency? preferredCurrency,
+  }) {
+    return InventoryItem(
+      id: id ?? this.id,
+      sku: sku ?? this.sku,
+      name: name ?? this.name,
+      unit: unit ?? this.unit,
+      quantityOnHand: quantityOnHand ?? this.quantityOnHand,
+      weightedAvgCostYer: weightedAvgCostYer ?? this.weightedAvgCostYer,
+      salePriceYer: salePriceYer ?? this.salePriceYer,
+      preferredCurrency: preferredCurrency ?? this.preferredCurrency,
+    );
+  }
 }
 
-class AuditLogRecord {
+class AuditLogEntry {
   final String id;
+  final DateTime timestamp;
   final String actorId;
   final String actorName;
   final UserRole actorRole;
   final String action;
   final String entityType;
   final String entityId;
-  final DateTime timestamp;
   final String details;
 
-  const AuditLogRecord({
+  const AuditLogEntry({
     required this.id,
+    required this.timestamp,
     required this.actorId,
     required this.actorName,
     required this.actorRole,
     required this.action,
     required this.entityType,
     required this.entityId,
-    required this.timestamp,
     required this.details,
   });
+}
+
+class AccountingResult<T> {
+  final bool isSuccess;
+  final T? data;
+  final String? errorMessage;
+
+  const AccountingResult._({
+    required this.isSuccess,
+    this.data,
+    this.errorMessage,
+  });
+
+  factory AccountingResult.success(T data) =>
+      AccountingResult._(isSuccess: true, data: data);
+
+  factory AccountingResult.failure(String message) =>
+      AccountingResult._(isSuccess: false, errorMessage: message);
 }
