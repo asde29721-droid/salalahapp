@@ -273,6 +273,8 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
       MaterialPageRoute(
         builder: (_) => AccountsReportsScreen(
           accountingService: _accountingService,
+          firestoreService: _firestoreService,
+          companyId: _companyId,
           accounts: _chartOfAccounts,
           inventoryItems: _inventoryItems,
           exchangeRatesToYer: _exchangeRatesToYer,
