@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../models/accounting_models.dart';
 import '../../services/accounting_service.dart';
+import '../../services/firestore_accounting_service.dart';
 
 class InventoryScreen extends StatefulWidget {
   final AccountingService accountingService;
+  final FirestoreAccountingService? firestoreService;
+  final String? companyId;
   final List<InventoryItem> initialItems;
   final Map<AppCurrency, double> exchangeRatesToYer;
   final AppCurrency selectedCurrency;
@@ -14,6 +17,8 @@ class InventoryScreen extends StatefulWidget {
   const InventoryScreen({
     super.key,
     required this.accountingService,
+    this.firestoreService,
+    this.companyId,
     required this.initialItems,
     required this.exchangeRatesToYer,
     required this.selectedCurrency,
@@ -63,6 +68,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
     super.dispose();
   }
 
+  void _persistItemAndAudit(InventoryItem item) {
+    final fs = widget.firestoreService;
+    final cid = widget.companyId;
+    if (fs != null && cid != null) {
+      fs.saveInventoryItem(cid, item).catchError((_) {});
+      if (widget.accountingService.auditLogs.isNotEmpty) {
+        fs.saveAuditLog(cid, widget.accountingService.auditLogs.last).catchError((_) {});
+      }
+    }
+  }
+
   void _showSnack(String msg, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -97,8 +113,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
       return _showSnack(res.errorMessage ?? 'تعذر تسجيل الشراء.', error: true);
     }
 
+    final updated = res.data!;
+    _persistItemAndAudit(updated);
+
     setState(() {
-      _items[idx] = res.data!;
+      _items[idx] = updated;
       _qtyController.clear();
       _unitCostController.clear();
     });
@@ -127,6 +146,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
       salePriceYer: salePrice,
       preferredCurrency: _purchaseCurrency,
     );
+
+    final fs = widget.firestoreService;
+    final cid = widget.companyId;
+    if (fs != null && cid != null) {
+      fs.saveInventoryItem(cid, item).catchError((_) {});
+    }
 
     setState(() {
       _items.add(item);
@@ -161,7 +186,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ملخص قيمة المخزون
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -188,10 +212,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 16),
-
-              // تسجيل توريد/شراء لتحديث المتوسط المرجح
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -274,10 +295,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 16),
-
-              // إضافة صنف جديد
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -344,10 +362,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 18),
-
-              // قائمة الأصناف
               Text(
                 'قائمة الأصناف والمخزون (${_items.length})',
                 style: GoogleFonts.cairo(color: _royalGold, fontSize: 16, fontWeight: FontWeight.bold),
