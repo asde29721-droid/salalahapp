@@ -220,7 +220,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Chip(
                 backgroundColor: _currentRole == UserRole.owner
-                    ? _royalGold.withValues(alpha: 0.18)
+                    ? _royalGold.withOpacity(0.18)
                     : Colors.white12,
                 side: BorderSide(
                   color: _currentRole == UserRole.owner ? _royalGold : Colors.white38,
@@ -248,7 +248,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
                 decoration: BoxDecoration(
                   color: _cardSurface,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: _royalGold.withValues(alpha: 0.6), width: 1.2),
+                  border: Border.all(color: _royalGold.withOpacity(0.6), width: 1.2),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -488,7 +488,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
         decoration: BoxDecoration(
           color: _cardSurface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _royalGold.withValues(alpha: 0.35)),
+          border: Border.all(color: _royalGold.withOpacity(0.35)),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
