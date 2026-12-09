@@ -139,4 +139,206 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
                           boxShadow: [
                             BoxShadow(
                               color: const Color(0xFFD4AF37).withOpacity(0.35),
-                              blurRadius: 20
+                              blurRadius: 20,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.account_balance_rounded,
+                          color: Color(0xFF0A0A0C),
+                          size: 38,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'صلالة للمحاسبة والشات',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 23,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'منظومة مالية دولية (IFRS / IAS) وتواصل فوري للأعمال',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Color(0xFFD4AF37),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141820),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: const Color(0xFFD4AF37).withOpacity(0.28),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            _isLoginMode ? 'تسجيل الدخول' : 'إنشاء حساب جديد',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          if (!_isLoginMode) ...[
+                            _buildField(
+                              controller: _nameCtrl,
+                              label: 'الاسم الكامل',
+                              icon: Icons.person_outline,
+                            ),
+                            const SizedBox(height: 12),
+                            _buildField(
+                              controller: _phoneCtrl,
+                              label: 'رقم الجوال',
+                              icon: Icons.phone_outlined,
+                              keyboardType: TextInputType.phone,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          _buildField(
+                            controller: _emailCtrl,
+                            label: 'البريد الإلكتروني',
+                            icon: Icons.email_outlined,
+                            keyboardType: TextInputType.emailAddress,
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _passwordCtrl,
+                            obscureText: _obscurePassword,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              labelText: 'كلمة المرور',
+                              labelStyle:
+                                  const TextStyle(color: Colors.white70),
+                              prefixIcon: const Icon(
+                                Icons.lock_outline,
+                                color: Color(0xFFD4AF37),
+                              ),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: Colors.white54,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _obscurePassword = !_obscurePassword;
+                                  });
+                                },
+                              ),
+                              filled: true,
+                              fillColor: const Color(0xFF0E1218),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide:
+                                    const BorderSide(color: Colors.white12),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          ElevatedButton(
+                            onPressed: _isLoading ? null : _submit,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFD4AF37),
+                              foregroundColor: const Color(0xFF0A0A0C),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Color(0xFF0A0A0C),
+                                    ),
+                                  )
+                                : Text(
+                                    _isLoginMode ? 'دخول آمن' : 'إنشاء الحساب',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextButton(
+                            onPressed: () {
+                              setState(() => _isLoginMode = !_isLoginMode);
+                            },
+                            child: Text(
+                              _isLoginMode
+                                  ? 'ليس لديك حساب؟ أنشئ حساباً جديداً'
+                                  : 'لديك حساب بالفعل؟ سجّل الدخول',
+                              style: const TextStyle(
+                                color: Color(0xFFD4AF37),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    TextInputType? keyboardType,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      style: const TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: Colors.white70),
+        prefixIcon: Icon(icon, color: const Color(0xFFD4AF37)),
+        filled: true,
+        fillColor: const Color(0xFF0E1218),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Colors.white12),
+        ),
+      ),
+    );
+  }
+}
+
+class SalalahPortalScreen extends StatelessWidget {
+  final User user;
+  final List<AccountNode> defaultAccounts;
+  final Map<AppCurrency, double> defaultRatesToYer;
+
+  const SalalahPortalScreen({
+    super.key,
+    required this.user,
+    required this.defaultAccounts,
+    required this.defaultRatesToYer,
+  });
+
+  String get _display
