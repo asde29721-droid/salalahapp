@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../نماذج/accounting_models.dart';
-import '../../خدمات/accounting_service.dart';
+import 'package:salalahapp/models/accounting_models.dart';
+import 'package:salalahapp/services/accounting_service.dart';
 
 class FinancialReportsScreen extends StatefulWidget {
   final String companyName;
@@ -119,9 +119,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       margin: const EdgeInsets.fromLTRB(14, 12, 14, 6),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: statusColor.withValues(alpha: 0.16),
+        color: statusColor.withOpacity(0.16),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: statusColor.withValues(alpha: 0.65)),
+        border: Border.all(color: statusColor.withOpacity(0.65)),
       ),
       child: Row(
         children: [
@@ -501,7 +501,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       decoration: BoxDecoration(
         color: const Color(0xFF1D2937),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: accent.withValues(alpha: 0.45)),
+        border: Border.all(color: accent.withOpacity(0.45)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
