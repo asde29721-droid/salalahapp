@@ -1,10 +1,10 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:salalahapp/models/accounting_models.dart';
-import 'package:salalahapp/services/accounting_service.dart';
-import 'package:salalahapp/services/firestore_accounting_service.dart';
-import 'package:salalahapp/screens/accounting/accounting_home_screen.dart';
+import 'package:salalahapp/screens/portal/salalah_portal_screen.dart';
 
 void main() {
   runZonedGuarded<Future<void>>(
@@ -13,7 +13,7 @@ void main() {
 
       ErrorWidget.builder = (FlutterErrorDetails details) {
         return Material(
-          color: const Color(0xFF0E141B),
+          color: const Color(0xFF0A0A0C),
           child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -152,16 +152,18 @@ class SalalahAccountingApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final baseDark = ThemeData.dark();
+
     return MaterialApp(
-      title: 'صلالة هب - النظام المحاسبي الدولي',
+      title: 'صلالة للمحاسبة والشات',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0E141B),
+      theme: baseDark.copyWith(
+        scaffoldBackgroundColor: const Color(0xFF0A0A0C),
+        textTheme: GoogleFonts.cairoTextTheme(baseDark.textTheme),
         colorScheme: const ColorScheme.dark(
-          primary: Color(0xFFC89D3C),
-          secondary: Color(0xFF4ADE80),
-          surface: Color(0xFF151E28),
+          primary: Color(0xFFD4AF37),
+          secondary: Color(0xFF00A884),
+          surface: Color(0xFF141820),
         ),
       ),
       home: ValueListenableBuilder<String?>(
@@ -169,7 +171,7 @@ class SalalahAccountingApp extends StatelessWidget {
         builder: (context, err, _) {
           if (err != null) {
             return Scaffold(
-              backgroundColor: const Color(0xFF0E141B),
+              backgroundColor: const Color(0xFF0A0A0C),
               body: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -185,21 +187,27 @@ class SalalahAccountingApp extends StatelessWidget {
             );
           }
 
-          final accountingService = AccountingService();
-          final firestoreService = FirestoreAccountingService(
-            engine: accountingService,
-          );
-
-          return AccountingHomeScreen(
-            companyId: 'salalah-hub-main',
-            companyName: 'صلالة هب للأعمال والتجارة',
-            accountingService: accountingService,
-            firestoreService: firestoreService,
-            initialAccounts: _defaultChartOfAccounts(),
-            initialExchangeRatesToYer: _defaultRatesToYer,
-            currentRole: UserRole.owner,
-            actorName: 'أبو سالم',
-            actorId: 'owner-user',
+          return StreamBuilder<User?>(
+            stream: FirebaseAuth.instance.authStateChanges(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Scaffold(
+                  backgroundColor: Color(0xFF0A0A0C),
+                  body: Center(
+                    child: CircularProgressIndicator(color: Color(0xFFD4AF37)),
+                  ),
+                );
+              }
+              final user = snapshot.data;
+              if (user == null) {
+                return const SalalahAuthScreen();
+              }
+              return SalalahPortalScreen(
+                user: user,
+                defaultAccounts: _defaultChartOfAccounts(),
+                defaultRatesToYer: _defaultRatesToYer,
+              );
+            },
           );
         },
       ),
