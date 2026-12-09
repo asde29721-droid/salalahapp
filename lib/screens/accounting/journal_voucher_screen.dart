@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../نماذج/accounting_models.dart';
-import '../../خدمات/accounting_service.dart';
-import '../../خدمات/firestore_accounting_service.dart';
+import 'package:salalahapp/models/accounting_models.dart';
+import 'package:salalahapp/services/accounting_service.dart';
+import 'package:salalahapp/services/firestore_accounting_service.dart';
 
 class JournalVoucherScreen extends StatefulWidget {
   final AccountingService accountingService;
@@ -413,13 +413,13 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isLocked
-            ? const Color(0xFFB83232).withValues(alpha: 0.18)
-            : const Color(0xFF1F8A5B).withValues(alpha: 0.16),
+            ? const Color(0xFFB83232).withOpacity(0.18)
+            : const Color(0xFF1F8A5B).withOpacity(0.16),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isLocked
-              ? const Color(0xFFF87171).withValues(alpha: 0.7)
-              : const Color(0xFF4ADE80).withValues(alpha: 0.6),
+              ? const Color(0xFFF87171).withOpacity(0.7)
+              : const Color(0xFF4ADE80).withOpacity(0.6),
         ),
       ),
       child: Row(
@@ -483,7 +483,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
             children: [
               Expanded(
                 child: DropdownButtonFormField<VoucherType>(
-                  initialValue: _voucherType,
+                  value: _voucherType,
                   dropdownColor: const Color(0xFF1D2937),
                   style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(
@@ -574,7 +574,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                       Expanded(
                         flex: 2,
                         child: DropdownButtonFormField<String>(
-                          initialValue:
+                          value:
                               line.accountId.isEmpty ? null : line.accountId,
                           dropdownColor: const Color(0xFF1D2937),
                           style: const TextStyle(
@@ -603,7 +603,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: DropdownButtonFormField<AppCurrency>(
-                          initialValue: line.currency,
+                          value: line.currency,
                           dropdownColor: const Color(0xFF1D2937),
                           style: const TextStyle(
                             color: Colors.white,
@@ -709,7 +709,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: _isBalanced
-              ? const Color(0xFF4ADE80).withValues(alpha: 0.5)
+              ? const Color(0xFF4ADE80).withOpacity(0.5)
               : Colors.white12,
         ),
       ),
