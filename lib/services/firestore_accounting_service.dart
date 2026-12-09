@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../models/accounting_models.dart';
-import 'accounting_service.dart';
+import 'package:salalahapp/models/accounting_models.dart';
+import 'package:salalahapp/services/accounting_service.dart';
 
 class FirestoreAccountingService {
   final FirebaseFirestore _firestore;
@@ -14,28 +14,53 @@ class FirestoreAccountingService {
 
   AccountingService get engine => _engine;
 
-  CollectionReference> _companyDoc(String companyId) {
-    return _firestore.collection('companies').doc(companyId).collection;
+  CollectionReference> _companyCols(String companyId) {
+    return _firestore.collection('companies').doc(companyId).collection('meta');
   }
 
   CollectionReference> _accountsCol(String companyId) {
-    return _companyDoc(companyId)('accounts');
+    return _firestore
+        .collection('companies')
+        .doc(companyId)
+        .collection('accounts');
   }
 
   CollectionReference> _entriesCol(String companyId) {
-    return _companyDoc(companyId)('journal_entries');
+    return _firestore
+        .collection('companies')
+        .doc(companyId)
+        .collection('journal_entries');
   }
 
   CollectionReference> _inventoryCol(String companyId) {
-    return _companyDoc(companyId)('inventory_items');
+    return _firestore
+        .collection('companies')
+        .doc(companyId)
+        .collection('inventory_items');
   }
 
   CollectionReference> _auditCol(String companyId) {
-    return _companyDoc(companyId)('audit_logs');
+    return _firestore
+        .collection('companies')
+        .doc(companyId)
+        .collection('audit_logs');
   }
 
   CollectionReference> _periodsCol(String companyId) {
-    return _companyDoc(companyId)('locked_periods');
+    return _firestore
+        .collection('companies')
+        .doc(companyId)
+        .collection('locked_periods');
+  }
+
+  Future<void> ensureCompanyInitialized(String companyId) async {
+    await _companyCols(companyId).doc('settings').set(
+      {
+        'companyId': companyId,
+        'updatedAt': DateTime.now().toIso8601String(),
+      },
+      SetOptions(merge: true),
+    );
   }
 
   Stream<List<AccountNode>> watchAccounts(String companyId) {
