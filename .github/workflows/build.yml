@@ -70,10 +70,10 @@ jobs:
               out.write(content)
           EOF
 
-      - name: Fix Gradle and Firebase Plugin
+      - name: Fix Gradle, Package, and Firebase Plugin
         run: |
           python3 - << 'EOF'
-          import json, os, re
+          import json, os, re, shutil
 
           with open("google-services.json", "r", encoding="utf-8") as f:
               data = json.load(f)
@@ -82,8 +82,7 @@ jobs:
           print("Using Firebase package_name:", pkg_name)
 
           os.makedirs("android/app", exist_ok=True)
-          with open("google-services.json", "rb") as src, open("android/app/google-services.json", "wb") as dst:
-              dst.write(src.read())
+          shutil.copyfile("google-services.json", "android/app/google-services.json")
 
           gradle_path = "android/app/build.gradle"
           if os.path.exists(gradle_path):
@@ -105,6 +104,32 @@ jobs:
                   s = s.replace("plugins {", 'plugins {\n    id "com.google.gms.google-services" version "4.4.1" apply false', 1)
               with open(settings_path, "w", encoding="utf-8") as f:
                   f.write(s)
+
+          # Sync MainActivity package with pkg_name
+          pkg_parts = pkg_name.split(".")
+          kotlin_base = "android/app/src/main/kotlin"
+          target_kotlin_dir = os.path.join(kotlin_base, *pkg_parts)
+          os.makedirs(target_kotlin_dir, exist_ok=True)
+
+          existing_main = None
+          for root, _, files in os.walk(kotlin_base):
+              if "MainActivity.kt" in files:
+                  existing_main = os.path.join(root, "MainActivity.kt")
+                  break
+
+          main_activity_content = f"""package {pkg_name}
+
+          import io.flutter.embedding.android.FlutterActivity
+
+          class MainActivity : FlutterActivity()
+          """
+
+          target_main_path = os.path.join(target_kotlin_dir, "MainActivity.kt")
+          with open(target_main_path, "w", encoding="utf-8") as mf:
+              mf.write(main_activity_content)
+
+          if existing_main and os.path.abspath(existing_main) != os.path.abspath(target_main_path):
+              os.remove(existing_main)
 
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(manifest_path):
