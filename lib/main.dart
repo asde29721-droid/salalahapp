@@ -1,11 +1,5 @@
 import 'dart:async';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
-import 'firebase_options.dart';
-import 'screens/auth/login_screen.dart';
-import 'screens/home_screen.dart';
 
 void main() {
   runZonedGuarded<Future<void>>(
@@ -14,138 +8,80 @@ void main() {
 
       FlutterError.onError = (FlutterErrorDetails details) {
         FlutterError.presentError(details);
-        CrashStore.setError('${details.exceptionAsString()}\n${details.stack}');
+        BootTestState.error.value =
+            '${details.exceptionAsString()}\n${details.stack}';
       };
 
-      runApp(const SalalahApp());
+      runApp(const SalalahIsolationTestApp());
     },
     (error, stack) {
-      CrashStore.setError('$error\n$stack');
+      BootTestState.error.value = '$error\n$stack';
     },
   );
 }
 
-class CrashStore {
-  static final ValueNotifier<String?> lastError = ValueNotifier<String?>(null);
-
-  static void setError(String msg) {
-    lastError.value ??= msg;
-  }
+class BootTestState {
+  static final ValueNotifier<String?> error = ValueNotifier<String?>(null);
 }
 
-class SalalahApp extends StatefulWidget {
-  const SalalahApp({super.key});
-
-  @override
-  State<SalalahApp> createState() => _SalalahAppState();
-}
-
-class _SalalahAppState extends State<SalalahApp> {
-  Future<void>? _initFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _initFuture = _initialize();
-  }
-
-  Future<void> _initialize() async {
-    try {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      ).timeout(const Duration(seconds: 12));
-    } catch (e, stack) {
-      CrashStore.setError('Firebase init error:\n$e\n\n$stack');
-    }
-  }
+class SalalahIsolationTestApp extends StatelessWidget {
+  const SalalahIsolationTestApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'صلالة للمحاسبة',
+      title: 'صلالة - فحص الإقلاع',
       debugShowCheckedModeBanner: false,
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: const [Locale('ar'), Locale('en')],
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF0A0A0C),
       ),
       home: ValueListenableBuilder<String?>(
-        valueListenable: CrashStore.lastError,
+        valueListenable: BootTestState.error,
         builder: (context, err, _) {
           if (err != null) {
-            return CrashScreen(errorText: err);
-          }
-          return FutureBuilder<void>(
-            future: _initFuture,
-            builder: (context, snap) {
-              if (snap.connectionState != ConnectionState.done) {
-                return const Scaffold(
-                  body: Center(
-                    child: CircularProgressIndicator(color: Color(0xFFD4AF37)),
+            return Scaffold(
+              backgroundColor: const Color(0xFF0A0A0C),
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    err,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(color: Colors.redAccent, fontSize: 13),
                   ),
-                );
-              }
-              return const AuthGate();
-            },
+                ),
+              ),
+            );
+          }
+
+          return const Scaffold(
+            backgroundColor: Color(0xFF0A0A0C),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_circle, color: Color(0xFFD4AF37), size: 64),
+                  SizedBox(height: 16),
+                  Text(
+                    'SALALAH BOOT OK',
+                    style: TextStyle(
+                      color: Color(0xFFD4AF37),
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'الإقلاع الأساسي شغال بدون مشاكل',
+                    style: TextStyle(color: Colors.white70, fontSize: 16),
+                  ),
+                ],
+              ),
+            ),
           );
         },
       ),
-    );
-  }
-}
-
-class CrashScreen extends StatelessWidget {
-  final String errorText;
-  const CrashScreen({super.key, required this.errorText});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A0A0C),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141418),
-        title: const Text('سبب توقف التطبيق'),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: SelectableText(
-            errorText,
-            textDirection: TextDirection.ltr,
-            style: const TextStyle(color: Colors.amber, fontSize: 13),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(color: Color(0xFFD4AF37)),
-            ),
-          );
-        }
-        if (snapshot.hasError) {
-          return CrashScreen(errorText: 'Auth error:\n${snapshot.error}');
-        }
-        if (snapshot.hasData) return const HomeScreen();
-        return const LoginScreen();
-      },
     );
   }
 }
