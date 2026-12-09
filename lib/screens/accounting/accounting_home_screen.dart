@@ -119,7 +119,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
 
   double get _totalInventoryYer => _inventoryItems.fold(
         0.0,
-        (sum, item) => sum + (item.quantityOnHand * item.weightedAverageCostYer),
+        (sum, item) => sum + (item.quantityOnHand * item.weightedAvgCostYer),
       );
 
   int get _postedEntriesCount => _entries
@@ -245,13 +245,11 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
   void _openReports() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => AccountsReportsScreen(
-          accountingService: _accountingService,
-          firestoreService: _firestoreService,
-          companyId: widget.companyId,
+        builder: (_) => FinancialReportsScreen(
+          companyName: widget.companyName,
           accounts: _accounts,
-          exchangeRatesToYer: _exchangeRatesToYer,
-          selectedCurrency: _selectedCurrency,
+          entries: _entries,
+          accountingService: _accountingService,
         ),
       ),
     );
@@ -262,7 +260,6 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     final snapshot = _accountingService.buildFinancialSnapshot(
       accounts: _accounts,
       entries: _entries,
-      asOfDate: DateTime.now(),
     );
     final isPeriodLocked =
         _accountingService.isDateInLockedPeriod(DateTime.now());
@@ -341,7 +338,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
               title: 'القوائم المالية الدولية (IFRS / IAS 1)',
               subtitle:
                   'ميزان المراجعة، قائمة الدخل، المركز المالي، وفروق أسعار الصرف',
-              badge: snapshot.isBalanceSheetBalanced ? 'متوازن' : 'مراجعة',
+              badge: snapshot.isTrialBalanceBalanced ? 'متوازن' : 'مراجعة',
               icon: Icons.analytics_outlined,
               accent: const Color(0xFF38BDF8),
               onTap: _openReports,
