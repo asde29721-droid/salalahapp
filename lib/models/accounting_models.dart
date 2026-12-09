@@ -52,6 +52,7 @@ enum VoucherType {
   inventoryPurchase,
   inventorySale,
   reversal,
+  fxAdjustment,
 }
 
 double _parseDouble(dynamic value, {double fallback = 0.0}) {
@@ -69,6 +70,17 @@ int _parseInt(dynamic value, {int fallback = 0}) {
   return fallback;
 }
 
+bool _parseBool(dynamic value, {bool fallback = true}) {
+  if (value == null) return fallback;
+  if (value is bool) return value;
+  if (value is String) {
+    final lower = value.trim().toLowerCase();
+    if (lower == 'true') return true;
+    if (lower == 'false') return false;
+  }
+  return fallback;
+}
+
 DateTime _parseDateTime(dynamic value, {DateTime? fallback}) {
   final defaultDate = fallback ?? DateTime.now();
   if (value == null) return defaultDate;
@@ -76,7 +88,6 @@ DateTime _parseDateTime(dynamic value, {DateTime? fallback}) {
   if (value is String) {
     return DateTime.tryParse(value) ?? defaultDate;
   }
-  // يدعم كائنات Timestamp من Firestore دون استيراد إضافي
   try {
     final dynamic dateObj = (value as dynamic).toDate();
     if (dateObj is DateTime) return dateObj;
@@ -107,12 +118,14 @@ class AccountNode {
   final String id;
   final String code;
   final String name;
-  final int level; // 1 إلى 5
+  final int level;
   final String? parentId;
   final AccountType type;
   final NormalBalance normalBalance;
   final AppCurrency currency;
   final bool allowsDirectPosting;
+  final bool isActive;
+  final String? costCenterId;
   final double openingBalanceYer;
 
   const AccountNode({
@@ -125,6 +138,8 @@ class AccountNode {
     NormalBalance? normalBalance,
     this.currency = AppCurrency.yer,
     required this.allowsDirectPosting,
+    this.isActive = true,
+    this.costCenterId,
     this.openingBalanceYer = 0.0,
   }) : normalBalance = normalBalance ??
             ((type == AccountType.asset || type == AccountType.expense)
@@ -141,6 +156,8 @@ class AccountNode {
     NormalBalance? normalBalance,
     AppCurrency? currency,
     bool? allowsDirectPosting,
+    bool? isActive,
+    String? costCenterId,
     double? openingBalanceYer,
   }) {
     return AccountNode(
@@ -153,6 +170,8 @@ class AccountNode {
       normalBalance: normalBalance ?? this.normalBalance,
       currency: currency ?? this.currency,
       allowsDirectPosting: allowsDirectPosting ?? this.allowsDirectPosting,
+      isActive: isActive ?? this.isActive,
+      costCenterId: costCenterId ?? this.costCenterId,
       openingBalanceYer: openingBalanceYer ?? this.openingBalanceYer,
     );
   }
@@ -168,6 +187,8 @@ class AccountNode {
       'normalBalance': normalBalance.name,
       'currencyCode': currency.code,
       'allowsDirectPosting': allowsDirectPosting,
+      'isActive': isActive,
+      'costCenterId': costCenterId,
       'openingBalanceYer': openingBalanceYer,
     };
   }
@@ -197,6 +218,8 @@ class AccountNode {
       ),
       currency: AppCurrency.fromCode(map['currencyCode'] ?? map['currency']),
       allowsDirectPosting: map['allowsDirectPosting'] == true,
+      isActive: _parseBool(map['isActive'], fallback: true),
+      costCenterId: map['costCenterId']?.toString(),
       openingBalanceYer: _parseDouble(map['openingBalanceYer'], fallback: 0.0),
     );
   }
@@ -209,6 +232,7 @@ class JournalLine {
   final double creditForeign;
   final AppCurrency currency;
   final double exchangeRateToYer;
+  final String? lineMemo;
 
   const JournalLine({
     required this.accountId,
@@ -217,6 +241,7 @@ class JournalLine {
     required this.creditForeign,
     required this.currency,
     required this.exchangeRateToYer,
+    this.lineMemo,
   });
 
   double get debitYer => debitForeign * exchangeRateToYer;
@@ -230,6 +255,7 @@ class JournalLine {
       'creditForeign': creditForeign,
       'currencyCode': currency.code,
       'exchangeRateToYer': exchangeRateToYer,
+      'lineMemo': lineMemo,
     };
   }
 
@@ -241,6 +267,7 @@ class JournalLine {
       creditForeign: _parseDouble(map['creditForeign'], fallback: 0.0),
       currency: AppCurrency.fromCode(map['currencyCode'] ?? map['currency']),
       exchangeRateToYer: _parseDouble(map['exchangeRateToYer'], fallback: 1.0),
+      lineMemo: map['lineMemo']?.toString(),
     );
   }
 }
@@ -251,6 +278,7 @@ class JournalEntry {
   final DateTime date;
   final VoucherType voucherType;
   final String description;
+  final String? documentRef;
   final List<JournalLine> lines;
   final EntryStatus status;
   final String createdBy;
@@ -258,6 +286,7 @@ class JournalEntry {
   final String? postedBy;
   final DateTime? postedAt;
   final String? reversalOfEntryId;
+  final String? reversedByEntryId;
   final double fxDifferenceYer;
 
   const JournalEntry({
@@ -266,6 +295,7 @@ class JournalEntry {
     required this.date,
     required this.voucherType,
     required this.description,
+    this.documentRef,
     required this.lines,
     required this.status,
     required this.createdBy,
@@ -273,6 +303,7 @@ class JournalEntry {
     this.postedBy,
     this.postedAt,
     this.reversalOfEntryId,
+    this.reversedByEntryId,
     this.fxDifferenceYer = 0.0,
   });
 
@@ -288,6 +319,7 @@ class JournalEntry {
     DateTime? date,
     VoucherType? voucherType,
     String? description,
+    String? documentRef,
     List<JournalLine>? lines,
     EntryStatus? status,
     String? createdBy,
@@ -295,6 +327,7 @@ class JournalEntry {
     String? postedBy,
     DateTime? postedAt,
     String? reversalOfEntryId,
+    String? reversedByEntryId,
     double? fxDifferenceYer,
   }) {
     return JournalEntry(
@@ -303,6 +336,7 @@ class JournalEntry {
       date: date ?? this.date,
       voucherType: voucherType ?? this.voucherType,
       description: description ?? this.description,
+      documentRef: documentRef ?? this.documentRef,
       lines: lines ?? this.lines,
       status: status ?? this.status,
       createdBy: createdBy ?? this.createdBy,
@@ -310,6 +344,7 @@ class JournalEntry {
       postedBy: postedBy ?? this.postedBy,
       postedAt: postedAt ?? this.postedAt,
       reversalOfEntryId: reversalOfEntryId ?? this.reversalOfEntryId,
+      reversedByEntryId: reversedByEntryId ?? this.reversedByEntryId,
       fxDifferenceYer: fxDifferenceYer ?? this.fxDifferenceYer,
     );
   }
@@ -321,6 +356,7 @@ class JournalEntry {
       'date': date.toIso8601String(),
       'voucherType': voucherType.name,
       'description': description,
+      'documentRef': documentRef,
       'lines': lines.map((line) => line.toMap()).toList(),
       'status': status.name,
       'createdBy': createdBy,
@@ -328,6 +364,7 @@ class JournalEntry {
       'postedBy': postedBy,
       'postedAt': postedAt?.toIso8601String(),
       'reversalOfEntryId': reversalOfEntryId,
+      'reversedByEntryId': reversedByEntryId,
       'fxDifferenceYer': fxDifferenceYer,
     };
   }
@@ -351,6 +388,7 @@ class JournalEntry {
         VoucherType.journal,
       ),
       description: (map['description'] ?? '').toString(),
+      documentRef: map['documentRef']?.toString(),
       lines: parsedLines,
       status: _parseEnumByName(
         EntryStatus.values,
@@ -362,6 +400,7 @@ class JournalEntry {
       postedBy: map['postedBy']?.toString(),
       postedAt: _parseNullableDateTime(map['postedAt']),
       reversalOfEntryId: map['reversalOfEntryId']?.toString(),
+      reversedByEntryId: map['reversedByEntryId']?.toString(),
       fxDifferenceYer: _parseDouble(map['fxDifferenceYer'], fallback: 0.0),
     );
   }
@@ -451,6 +490,8 @@ class AuditLogRecord {
   final String entityType;
   final String entityId;
   final String details;
+  final String? previousHash;
+  final String? entryHash;
 
   const AuditLogRecord({
     required this.id,
@@ -462,7 +503,37 @@ class AuditLogRecord {
     required this.entityType,
     required this.entityId,
     required this.details,
+    this.previousHash,
+    this.entryHash,
   });
+
+  AuditLogRecord copyWith({
+    String? id,
+    DateTime? timestamp,
+    String? actorId,
+    String? actorName,
+    UserRole? actorRole,
+    String? action,
+    String? entityType,
+    String? entityId,
+    String? details,
+    String? previousHash,
+    String? entryHash,
+  }) {
+    return AuditLogRecord(
+      id: id ?? this.id,
+      timestamp: timestamp ?? this.timestamp,
+      actorId: actorId ?? this.actorId,
+      actorName: actorName ?? this.actorName,
+      actorRole: actorRole ?? this.actorRole,
+      action: action ?? this.action,
+      entityType: entityType ?? this.entityType,
+      entityId: entityId ?? this.entityId,
+      details: details ?? this.details,
+      previousHash: previousHash ?? this.previousHash,
+      entryHash: entryHash ?? this.entryHash,
+    );
+  }
 
   Map<String, dynamic> toMap() {
     return {
@@ -475,6 +546,8 @@ class AuditLogRecord {
       'entityType': entityType,
       'entityId': entityId,
       'details': details,
+      'previousHash': previousHash,
+      'entryHash': entryHash,
     };
   }
 
@@ -493,6 +566,8 @@ class AuditLogRecord {
       entityType: (map['entityType'] ?? '').toString(),
       entityId: (map['entityId'] ?? '').toString(),
       details: (map['details'] ?? '').toString(),
+      previousHash: map['previousHash']?.toString(),
+      entryHash: map['entryHash']?.toString(),
     );
   }
 }
