@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../نماذج/accounting_models.dart';
-import '../../خدمات/accounting_service.dart';
-import '../../خدمات/firestore_accounting_service.dart';
-import 'accounts_reports_screen.dart';
-import 'inventory_screen.dart';
-import 'journal_voucher_screen.dart';
+import 'package:salalahapp/models/accounting_models.dart';
+import 'package:salalahapp/services/accounting_service.dart';
+import 'package:salalahapp/services/firestore_accounting_service.dart';
+import 'package:salalahapp/screens/accounting/accounts_reports_screen.dart';
+import 'package:salalahapp/screens/accounting/inventory_screen.dart';
+import 'package:salalahapp/screens/accounting/journal_voucher_screen.dart';
 
 class AccountingHomeScreen extends StatefulWidget {
   final String companyId;
@@ -416,8 +416,8 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isBalanced
-              ? const Color(0xFF4ADE80).withValues(alpha: 0.45)
-              : const Color(0xFFF87171).withValues(alpha: 0.6),
+              ? const Color(0xFF4ADE80).withOpacity(0.45)
+              : const Color(0xFFF87171).withOpacity(0.6),
         ),
       ),
       child: Row(
@@ -534,7 +534,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
         onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         leading: CircleAvatar(
-          backgroundColor: accent.withValues(alpha: 0.16),
+          backgroundColor: accent.withOpacity(0.16),
           child: Icon(icon, color: accent),
         ),
         title: Text(
