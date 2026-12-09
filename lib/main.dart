@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'نماذج/accounting_models.dart';
+import 'خدمات/accounting_service.dart';
+import 'خدمات/firestore_accounting_service.dart';
+import 'شاشات/محاسبة/accounting_home_screen.dart';
 
 void main() {
   runZonedGuarded<Future<void>>(
@@ -12,7 +16,7 @@ void main() {
             '${details.exceptionAsString()}\n${details.stack}';
       };
 
-      runApp(const SalalahIsolationTestApp());
+      runApp(const SalalahAccountingApp());
     },
     (error, stack) {
       BootTestState.error.value = '$error\n$stack';
@@ -24,24 +28,119 @@ class BootTestState {
   static final ValueNotifier<String?> error = ValueNotifier<String?>(null);
 }
 
-class SalalahIsolationTestApp extends StatelessWidget {
-  const SalalahIsolationTestApp({super.key});
+class SalalahAccountingApp extends StatelessWidget {
+  const SalalahAccountingApp({super.key});
+
+  static List<AccountNode> _defaultChartOfAccounts() {
+    return const [
+      AccountNode(
+        id: 'acc-1101',
+        code: '1101',
+        name: 'الصندوق الرئيسي',
+        type: AccountType.asset,
+        isActive: true,
+        allowsDirectPosting: true,
+      ),
+      AccountNode(
+        id: 'acc-1102',
+        code: '1102',
+        name: 'البنك والحسابات الجارية',
+        type: AccountType.asset,
+        isActive: true,
+        allowsDirectPosting: true,
+      ),
+      AccountNode(
+        id: 'acc-1201',
+        code: '1201',
+        name: 'المخزون السلعي (IAS 2)',
+        type: AccountType.asset,
+        isActive: true,
+        allowsDirectPosting: true,
+      ),
+      AccountNode(
+        id: 'acc-1202',
+        code: '1202',
+        name: 'العملاء والذمم المدينة',
+        type: AccountType.asset,
+        isActive: true,
+        allowsDirectPosting: true,
+      ),
+      AccountNode(
+        id: 'acc-2101',
+        code: '2101',
+        name: 'الموردون والذمم الدائنة',
+        type: AccountType.liability,
+        isActive: true,
+        allowsDirectPosting: true,
+      ),
+      AccountNode(
+        id: 'acc-3101',
+        code: '3101',
+        name: 'رأس المال وحقوق الملكية',
+        type: AccountType.equity,
+        isActive: true,
+        allowsDirectPosting: true,
+      ),
+      AccountNode(
+        id: 'acc-4101',
+        code: '4101',
+        name: 'إيرادات المبيعات والخدمات',
+        type: AccountType.revenue,
+        isActive: true,
+        allowsDirectPosting: true,
+      ),
+      AccountNode(
+        id: 'acc-5101',
+        code: '5101',
+        name: 'تكلفة البضاعة المباعة (COGS)',
+        type: AccountType.expense,
+        isActive: true,
+        allowsDirectPosting: true,
+      ),
+      AccountNode(
+        id: 'acc-5201',
+        code: '5201',
+        name: 'المصروفات التشغيلية والإدارية',
+        type: AccountType.expense,
+        isActive: true,
+        allowsDirectPosting: true,
+      ),
+    ];
+  }
+
+  static const Map<AppCurrency, double> _defaultRatesToYer = {
+    AppCurrency.yer: 1.0,
+    AppCurrency.sar: 1.0,
+    AppCurrency.usd: 1.0,
+    AppCurrency.aed: 1.0,
+    AppCurrency.eur: 1.0,
+  };
 
   @override
   Widget build(BuildContext context) {
+    final accountingService = AccountingService();
+    final firestoreService = FirestoreAccountingService(
+      engine: accountingService,
+    );
+
     return MaterialApp(
-      title: 'صلالة - فحص الإقلاع',
+      title: 'صلالة هب - النظام المحاسبي الدولي',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0A0A0C),
+        scaffoldBackgroundColor: const Color(0xFF0E141B),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFFC89D3C),
+          secondary: Color(0xFF4ADE80),
+          surface: Color(0xFF151E28),
+        ),
       ),
       home: ValueListenableBuilder<String?>(
         valueListenable: BootTestState.error,
         builder: (context, err, _) {
           if (err != null) {
             return Scaffold(
-              backgroundColor: const Color(0xFF0A0A0C),
+              backgroundColor: const Color(0xFF0E141B),
               body: Padding(
                 padding: const EdgeInsets.all(16),
                 child: SingleChildScrollView(
@@ -55,30 +154,16 @@ class SalalahIsolationTestApp extends StatelessWidget {
             );
           }
 
-          return const Scaffold(
-            backgroundColor: Color(0xFF0A0A0C),
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.check_circle, color: Color(0xFFD4AF37), size: 64),
-                  SizedBox(height: 16),
-                  Text(
-                    'SALALAH BOOT OK',
-                    style: TextStyle(
-                      color: Color(0xFFD4AF37),
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    'الإقلاع الأساسي شغال بدون مشاكل',
-                    style: TextStyle(color: Colors.white70, fontSize: 16),
-                  ),
-                ],
-              ),
-            ),
+          return AccountingHomeScreen(
+            companyId: 'salalah-hub-main',
+            companyName: 'صلالة هب للأعمال والتجارة',
+            accountingService: accountingService,
+            firestoreService: firestoreService,
+            initialAccounts: _defaultChartOfAccounts(),
+            initialExchangeRatesToYer: _defaultRatesToYer,
+            currentRole: UserRole.owner,
+            actorName: 'أبو سالم',
+            actorId: 'owner-user',
           );
         },
       ),
