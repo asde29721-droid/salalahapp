@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 import 'package:salalahapp/services/accounting_service.dart';
@@ -10,11 +11,35 @@ void main() {
     () async {
       WidgetsFlutterBinding.ensureInitialized();
 
+      ErrorWidget.builder = (FlutterErrorDetails details) {
+        return Material(
+          color: const Color(0xFF0E141B),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  'خطأ في الواجهة:\n${details.exceptionAsString()}',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(color: Colors.amberAccent, fontSize: 13),
+                ),
+              ),
+            ),
+          ),
+        );
+      };
+
       FlutterError.onError = (FlutterErrorDetails details) {
         FlutterError.presentError(details);
         BootTestState.error.value =
             '${details.exceptionAsString()}\n${details.stack}';
       };
+
+      try {
+        await Firebase.initializeApp();
+      } catch (e, stack) {
+        BootTestState.error.value = 'Firebase Init Error:\n$e\n$stack';
+      }
 
       runApp(const SalalahAccountingApp());
     },
@@ -127,11 +152,6 @@ class SalalahAccountingApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accountingService = AccountingService();
-    final firestoreService = FirestoreAccountingService(
-      engine: accountingService,
-    );
-
     return MaterialApp(
       title: 'صلالة هب - النظام المحاسبي الدولي',
       debugShowCheckedModeBanner: false,
@@ -150,18 +170,25 @@ class SalalahAccountingApp extends StatelessWidget {
           if (err != null) {
             return Scaffold(
               backgroundColor: const Color(0xFF0E141B),
-              body: Padding(
-                padding: const EdgeInsets.all(16),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    err,
-                    textDirection: TextDirection.ltr,
-                    style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+              body: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      err,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+                    ),
                   ),
                 ),
               ),
             );
           }
+
+          final accountingService = AccountingService();
+          final firestoreService = FirestoreAccountingService(
+            engine: accountingService,
+          );
 
           return AccountingHomeScreen(
             companyId: 'salalah-hub-main',
