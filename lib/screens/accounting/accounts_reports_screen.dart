@@ -7,6 +7,8 @@ class FinancialReportsScreen extends StatefulWidget {
   final List<AccountNode> accounts;
   final List<JournalEntry> entries;
   final AccountingService? accountingService;
+  final Map<AppCurrency, double>? exchangeRatesToYer;
+  final AppCurrency? initialCurrency;
 
   const FinancialReportsScreen({
     super.key,
@@ -14,6 +16,8 @@ class FinancialReportsScreen extends StatefulWidget {
     required this.accounts,
     required this.entries,
     this.accountingService,
+    this.exchangeRatesToYer,
+    this.initialCurrency,
   });
 
   @override
@@ -21,14 +25,47 @@ class FinancialReportsScreen extends StatefulWidget {
 }
 
 class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
+  // الترتيب المعتمد للعملات الرئيسية: 1. الريال اليمني، 2. الريال السعودي، 3. الدولار الأمريكي
+  static const List<AppCurrency> _primaryCurrencies = [
+    AppCurrency.yer,
+    AppCurrency.sar,
+    AppCurrency.usd,
+  ];
+
   int _selectedReportIndex = 0;
+  late AppCurrency _selectedCurrency;
+  late Map<AppCurrency, double> _ratesToYer;
 
   late final AccountingService _service =
       widget.accountingService ?? AccountingService();
 
-  String _formatYer(double amount) {
-    final isNeg = amount < 0;
-    final absVal = amount.abs();
+  @override
+  void initState() {
+    super.initState();
+    _ratesToYer = <AppCurrency, double>{
+      AppCurrency.yer: 1.0,
+      AppCurrency.sar: 1.0,
+      AppCurrency.usd: 1.0,
+      ...?widget.exchangeRatesToYer,
+      AppCurrency.yer: 1.0,
+    };
+
+    final candidate = widget.initialCurrency ?? AppCurrency.yer;
+    _selectedCurrency =
+        _primaryCurrencies.contains(candidate) ? candidate : AppCurrency.yer;
+  }
+
+  double _convertFromYer(double yerAmount) {
+    if (_selectedCurrency == AppCurrency.yer) return yerAmount;
+    final rate = _ratesToYer[_selectedCurrency] ?? 1.0;
+    if (rate <= 0) return yerAmount;
+    return yerAmount / rate;
+  }
+
+  String _formatAmountFromYer(double yerAmount) {
+    final converted = _convertFromYer(yerAmount);
+    final isNeg = converted < 0;
+    final absVal = converted.abs();
     final parts = absVal.toStringAsFixed(2).split('.');
     final intPart = parts[0];
     final decPart = parts[1];
@@ -43,7 +80,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       }
     }
     final formattedInt = buf.toString().split('').reversed.join();
-    return '${isNeg ? '-' : ''}$formattedInt.$decPart ر.ي';
+    return '${isNeg ? '-' : ''}$formattedInt.$decPart ${_selectedCurrency.symbol}';
   }
 
   String _accountTypeLabel(AccountType type) {
@@ -84,7 +121,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               Text(
-                '${widget.companyName} • العملة الأساسية: الريال اليمني (YER)',
+                '${widget.companyName} • العملة: ${_selectedCurrency.arabicName} (${_selectedCurrency.code})',
                 style: const TextStyle(fontSize: 12, color: Colors.white70),
               ),
             ],
@@ -93,6 +130,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
         body: Column(
           children: [
             _buildTopBalanceBanner(snapshot),
+            _buildCurrencySelectorStrip(),
             _buildReportSelectorBar(),
             Expanded(
               child: SingleChildScrollView(
@@ -108,11 +146,12 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
 
   Widget _buildTopBalanceBanner(FinancialSnapshot snapshot) {
     final balanced = snapshot.isTrialBalanceBalanced;
+    final diffYer = snapshot.trialBalanceDebitYer - snapshot.trialBalanceCreditYer;
     final statusColor =
         balanced ? const Color(0xFF1F8A5B) : const Color(0xFFB83232);
     final statusText = balanced
-        ? 'ميزان المراجعة متوازن (المدين يساوي الدائن)'
-        : 'تنبيه: يوجد فرق في ميزان المراجعة';
+        ? 'ميزان المراجعة متوازن (إجمالي المدين يساوي إجمالي الدائن)'
+        : 'تنبيه: يوجد فرق في ميزان المراجعة بمقدار ${_formatAmountFromYer(diffYer.abs())}';
 
     return Container(
       width: double.infinity,
@@ -137,6 +176,54 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCurrencySelectorStrip() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      child: Row(
+        children: [
+          const Text(
+            'العملة:',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 12.5,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _primaryCurrencies.map((currency) {
+                  final selected = _selectedCurrency == currency;
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: ChoiceChip(
+                      selected: selected,
+                      label: Text('${currency.arabicName} (${currency.code})'),
+                      selectedColor: const Color(0xFFC89D3C),
+                      backgroundColor: const Color(0xFF18222F),
+                      labelStyle: TextStyle(
+                        color: selected
+                            ? const Color(0xFF0E141B)
+                            : Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) {
+                        setState(() => _selectedCurrency = currency);
+                      },
+                    ),
+                  );
+                }).toList(),
               ),
             ),
           ),
@@ -218,15 +305,28 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.all(14),
-            child: Text(
-              'ميزان المراجعة (Trial Balance)',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'ميزان المراجعة (Trial Balance)',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  '${postingRows.length} حساب',
+                  style: const TextStyle(
+                    color: Color(0xFFE5BE63),
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
             ),
           ),
           const Divider(height: 1, color: Colors.white12),
@@ -244,6 +344,8 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: DataTable(
+                columnSpacing: 18,
+                horizontalMargin: 14,
                 headingRowColor: WidgetStateProperty.all(
                   const Color(0xFF1D2937),
                 ),
@@ -258,12 +360,15 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
                     label: Text('النوع', style: TextStyle(color: Colors.amber)),
                   ),
                   DataColumn(
+                    numeric: true,
                     label: Text('مدين', style: TextStyle(color: Colors.amber)),
                   ),
                   DataColumn(
+                    numeric: true,
                     label: Text('دائن', style: TextStyle(color: Colors.amber)),
                   ),
                   DataColumn(
+                    numeric: true,
                     label: Text(
                       'الرصيد الصافي',
                       style: TextStyle(color: Colors.amber),
@@ -296,22 +401,29 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
                       ),
                       DataCell(
                         Text(
-                          _formatYer(row.debitTotalYer),
-                          style: const TextStyle(color: Colors.white),
+                          _formatAmountFromYer(row.debitTotalYer),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                       DataCell(
                         Text(
-                          _formatYer(row.creditTotalYer),
-                          style: const TextStyle(color: Colors.white),
+                          _formatAmountFromYer(row.creditTotalYer),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                       DataCell(
                         Text(
-                          _formatYer(row.netBalanceYer),
+                          _formatAmountFromYer(row.netBalanceYer),
                           style: const TextStyle(
                             color: Color(0xFFE5BE63),
                             fontWeight: FontWeight.bold,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
@@ -324,18 +436,18 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           Padding(
             padding: const EdgeInsets.all(14),
             child: Wrap(
-              spacing: 16,
+              spacing: 12,
               runSpacing: 10,
               alignment: WrapAlignment.spaceBetween,
               children: [
                 _metricChip(
                   label: 'إجمالي المدين',
-                  value: _formatYer(snapshot.trialBalanceDebitYer),
+                  value: _formatAmountFromYer(snapshot.trialBalanceDebitYer),
                   accent: const Color(0xFF38BDF8),
                 ),
                 _metricChip(
                   label: 'إجمالي الدائن',
-                  value: _formatYer(snapshot.trialBalanceCreditYer),
+                  value: _formatAmountFromYer(snapshot.trialBalanceCreditYer),
                   accent: const Color(0xFF4ADE80),
                 ),
               ],
@@ -370,19 +482,19 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           const SizedBox(height: 14),
           _statementRow(
             title: 'إجمالي الإيرادات',
-            value: _formatYer(snapshot.totalRevenueYer),
+            value: _formatAmountFromYer(snapshot.totalRevenueYer),
             valueColor: const Color(0xFF4ADE80),
           ),
           const SizedBox(height: 10),
           _statementRow(
             title: 'إجمالي المصروفات',
-            value: _formatYer(snapshot.totalExpensesYer),
+            value: _formatAmountFromYer(snapshot.totalExpensesYer),
             valueColor: const Color(0xFFF87171),
           ),
           const Divider(height: 24, color: Colors.white24),
           _statementRow(
             title: isProfit ? 'صافي الربح للفترة' : 'صافي الخسارة للفترة',
-            value: _formatYer(snapshot.netIncomeYer),
+            value: _formatAmountFromYer(snapshot.netIncomeYer),
             valueColor: isProfit
                 ? const Color(0xFFE5BE63)
                 : const Color(0xFFF87171),
@@ -420,26 +532,26 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           const SizedBox(height: 14),
           _statementRow(
             title: 'إجمالي الأصول',
-            value: _formatYer(snapshot.totalAssetsYer),
+            value: _formatAmountFromYer(snapshot.totalAssetsYer),
             valueColor: const Color(0xFF38BDF8),
             isBold: true,
           ),
           const Divider(height: 22, color: Colors.white12),
           _statementRow(
             title: 'إجمالي الالتزامات',
-            value: _formatYer(snapshot.totalLiabilitiesYer),
+            value: _formatAmountFromYer(snapshot.totalLiabilitiesYer),
             valueColor: const Color(0xFFF87171),
           ),
           const SizedBox(height: 10),
           _statementRow(
             title: 'إجمالي حقوق الملكية (شاملاً صافي الربح/الخسارة)',
-            value: _formatYer(snapshot.totalEquityYer),
+            value: _formatAmountFromYer(snapshot.totalEquityYer),
             valueColor: const Color(0xFF4ADE80),
           ),
           const Divider(height: 22, color: Colors.white24),
           _statementRow(
             title: 'إجمالي الالتزامات وحقوق الملكية',
-            value: _formatYer(totalLiabilitiesAndEquity),
+            value: _formatAmountFromYer(totalLiabilitiesAndEquity),
             valueColor: const Color(0xFFE5BE63),
             isBold: true,
           ),
@@ -447,7 +559,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           Text(
             isBalanced
                 ? 'المعادلة المحاسبية متوازنة: الأصول = الالتزامات + حقوق الملكية.'
-                : 'الفرق الحالي بين الجانبين: ${_formatYer(diff)}',
+                : 'الفرق الحالي بين الجانبين: ${_formatAmountFromYer(diff)}',
             style: TextStyle(
               color: isBalanced ? const Color(0xFF4ADE80) : Colors.amber,
               fontSize: 12.5,
@@ -485,6 +597,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
             color: valueColor,
             fontSize: isBold ? 15 : 13.5,
             fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],
@@ -517,6 +630,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
               color: accent,
               fontWeight: FontWeight.bold,
               fontSize: 13.5,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
