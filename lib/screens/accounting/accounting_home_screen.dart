@@ -38,14 +38,16 @@ class AccountingHomeScreen extends StatefulWidget {
 }
 
 class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
-  static const List<AppCurrency> _quickCurrencies = [
+  // الترتيب المعتمد للعملات الرئيسية: 1. الريال اليمني، 2. الريال السعودي، 3. الدولار الأمريكي
+  static const List<AppCurrency> _primaryCurrencies = [
     AppCurrency.yer,
     AppCurrency.sar,
     AppCurrency.usd,
   ];
 
   late final FirestoreAccountingService _firestoreService =
-      widget.firestoreService ?? FirestoreAccountingService();
+      widget.firestoreService ??
+      FirestoreAccountingService(engine: widget.accountingService);
   late final AccountingService _accountingService =
       widget.accountingService ?? _firestoreService.engine;
 
@@ -65,16 +67,16 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     _accounts = List<AccountNode>.from(widget.initialAccounts ?? const []);
     _inventoryItems =
         List<InventoryItem>.from(widget.initialInventoryItems ?? const []);
-    _exchangeRatesToYer = Map<AppCurrency, double>.from(
-      widget.initialExchangeRatesToYer ??
-          const {
-            AppCurrency.yer: 1.0,
-            AppCurrency.sar: 1.0,
-            AppCurrency.usd: 1.0,
-            AppCurrency.aed: 1.0,
-            AppCurrency.eur: 1.0,
-          },
-    );
+
+    _exchangeRatesToYer = <AppCurrency, double>{
+      AppCurrency.yer: 1.0,
+      AppCurrency.sar: 1.0,
+      AppCurrency.usd: 1.0,
+      AppCurrency.aed: 1.0,
+      AppCurrency.eur: 1.0,
+      ...?widget.initialExchangeRatesToYer,
+      AppCurrency.yer: 1.0,
+    };
 
     _accountsSub =
         _firestoreService.watchAccounts(widget.companyId).listen((list) {
@@ -107,8 +109,9 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
   }
 
   double _convertFromYer(double yerAmount) {
+    if (_selectedCurrency == AppCurrency.yer) return yerAmount;
     final rate = _exchangeRatesToYer[_selectedCurrency] ?? 1.0;
-    if (_selectedCurrency == AppCurrency.yer || rate <= 0) return yerAmount;
+    if (rate <= 0) return yerAmount;
     return yerAmount / rate;
   }
 
@@ -128,82 +131,84 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
       .length;
 
   Future<void> _editQuickFxRatesDialog() async {
-    final usdCtrl = TextEditingController(
-      text: (_exchangeRatesToYer[AppCurrency.usd] ?? 1.0).toStringAsFixed(2),
-    );
     final sarCtrl = TextEditingController(
       text: (_exchangeRatesToYer[AppCurrency.sar] ?? 1.0).toStringAsFixed(2),
     );
+    final usdCtrl = TextEditingController(
+      text: (_exchangeRatesToYer[AppCurrency.usd] ?? 1.0).toStringAsFixed(2),
+    );
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF151E28),
-          title: const Text(
-            'أسعار الصرف مقابل الريال اليمني',
-            style: TextStyle(color: Colors.white, fontSize: 15),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: usdCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  labelText: 'سعر الدولار (USD) بالريال اليمني',
-                  labelStyle: TextStyle(color: Colors.white70),
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF151E28),
+            title: const Text(
+              'أسعار الصرف مقابل الريال اليمني',
+              style: TextStyle(color: Colors.white, fontSize: 15),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: sarCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'سعر الريال السعودي (SAR) بالريال اليمني',
+                    labelStyle: TextStyle(color: Colors.white70),
+                  ),
                 ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: usdCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'سعر الدولار الأمريكي (USD) بالريال اليمني',
+                    labelStyle: TextStyle(color: Colors.white70),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('إلغاء'),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: sarCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  labelText: 'سعر الريال السعودي (SAR) بالريال اليمني',
-                  labelStyle: TextStyle(color: Colors.white70),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFC89D3C),
+                  foregroundColor: const Color(0xFF0E141B),
                 ),
+                onPressed: () {
+                  final sar = double.tryParse(sarCtrl.text.trim());
+                  final usd = double.tryParse(usdCtrl.text.trim());
+                  setState(() {
+                    _exchangeRatesToYer[AppCurrency.yer] = 1.0;
+                    if (sar != null && sar > 0) {
+                      _exchangeRatesToYer[AppCurrency.sar] = sar;
+                    }
+                    if (usd != null && usd > 0) {
+                      _exchangeRatesToYer[AppCurrency.usd] = usd;
+                    }
+                  });
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('حفظ الأسعار'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إلغاء'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFC89D3C),
-                foregroundColor: const Color(0xFF0E141B),
-              ),
-              onPressed: () {
-                final usd = double.tryParse(usdCtrl.text.trim());
-                final sar = double.tryParse(sarCtrl.text.trim());
-                setState(() {
-                  if (usd != null && usd > 0) {
-                    _exchangeRatesToYer[AppCurrency.usd] = usd;
-                  }
-                  if (sar != null && sar > 0) {
-                    _exchangeRatesToYer[AppCurrency.sar] = sar;
-                  }
-                  _exchangeRatesToYer[AppCurrency.yer] = 1.0;
-                });
-                Navigator.of(ctx).pop();
-              },
-              child: const Text('حفظ الأسعار'),
-            ),
-          ],
         ),
-      ),
-    );
-
-    usdCtrl.dispose();
-    sarCtrl.dispose();
+      );
+    } finally {
+      sarCtrl.dispose();
+      usdCtrl.dispose();
+    }
   }
 
   void _openJournals() {
@@ -214,7 +219,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
           firestoreService: _firestoreService,
           companyId: widget.companyId,
           accounts: _accounts,
-          exchangeRatesToYer: _exchangeRatesToYer,
+          exchangeRatesToYer: Map<AppCurrency, double>.from(_exchangeRatesToYer),
           currentRole: widget.currentRole,
           actorName: widget.actorName,
           actorId: widget.actorId,
@@ -232,7 +237,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
           companyId: widget.companyId,
           accounts: _accounts,
           inventoryItems: _inventoryItems,
-          exchangeRatesToYer: _exchangeRatesToYer,
+          exchangeRatesToYer: Map<AppCurrency, double>.from(_exchangeRatesToYer),
           selectedCurrency: _selectedCurrency,
           currentRole: widget.currentRole,
           actorName: widget.actorName,
@@ -291,7 +296,10 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
             IconButton(
               onPressed: _editQuickFxRatesDialog,
               tooltip: 'تعديل أسعار الصرف',
-              icon: const Icon(Icons.currency_exchange, color: Color(0xFFE5BE63)),
+              icon: const Icon(
+                Icons.currency_exchange,
+                color: Color(0xFFE5BE63),
+              ),
             ),
           ],
         ),
@@ -372,7 +380,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: _quickCurrencies.map((currency) {
+                children: _primaryCurrencies.map((currency) {
                   final selected = _selectedCurrency == currency;
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
@@ -423,7 +431,9 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
             isBalanced
                 ? Icons.verified_user_outlined
                 : Icons.warning_amber_rounded,
-            color: isBalanced ? const Color(0xFF4ADE80) : const Color(0xFFF87171),
+            color: isBalanced
+                ? const Color(0xFF4ADE80)
+                : const Color(0xFFF87171),
           ),
           const SizedBox(width: 10),
           Expanded(
