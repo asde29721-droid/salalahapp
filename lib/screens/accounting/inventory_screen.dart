@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../نماذج/accounting_models.dart';
-import '../../خدمات/accounting_service.dart';
-import '../../خدمات/firestore_accounting_service.dart';
+import 'package:salalahapp/models/accounting_models.dart';
+import 'package:salalahapp/services/accounting_service.dart';
+import 'package:salalahapp/services/firestore_accounting_service.dart';
 
 class InventoryScreen extends StatefulWidget {
   final AccountingService accountingService;
@@ -99,7 +99,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
   String _formatMoney(double yerAmount) {
     final val = _convertFromYer(yerAmount);
     final symbol = widget.selectedCurrency.symbol;
-    return '${val.toStringAsFixed(2)} $symbol';
+    return '${val.toStringAsFixed(2)}$symbol';
   }
 
   void _showSnack(String msg, {bool isError = false}) {
@@ -147,7 +147,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
 
     final newItem = InventoryItem(
-      id: 'INV-${DateTime.now().microsecondsSinceEpoch}',
+      id: 'INV-\${DateTime.now().microsecondsSinceEpoch}',
       sku: sku,
       name: name,
       unit: unit,
@@ -175,10 +175,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
       });
       _skuController.clear();
       _nameController.clear();
-      _showSnack('تمت إضافة الصنف "${newItem.name}" بنجاح.');
+      _showSnack('تمت إضافة الصنف "\${newItem.name}" بنجاح.');
     } catch (e) {
       if (mounted) setState(() => _isSubmitting = false);
-      _showSnack('تعذر حفظ الصنف: $e', isError: true);
+      _showSnack('تعذر حفظ الصنف: \$e', isError: true);
     }
   }
 
@@ -241,8 +241,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
     final refText = _refController.text.trim().isEmpty
         ? (isPurchase
-            ? 'PUR-${DateTime.now().millisecondsSinceEpoch}'
-            : 'SAL-${DateTime.now().millisecondsSinceEpoch}')
+            ? 'PUR-\${DateTime.now().millisecondsSinceEpoch}'
+            : 'SAL-\${DateTime.now().millisecondsSinceEpoch}')
         : _refController.text.trim();
 
     setState(() => _isSubmitting = true);
@@ -276,7 +276,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   creditForeign: 0,
                   currency: AppCurrency.yer,
                   exchangeRateToYer: 1.0,
-                  lineMemo: 'شراء مخزون: ${item.name} ($qty ${item.unit})',
+                  lineMemo: 'شراء مخزون: \${item.name} ($qty${item.unit})',
                 ),
                 JournalLine(
                   accountId: counterAcc.id,
@@ -285,7 +285,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   creditForeign: totalYer,
                   currency: AppCurrency.yer,
                   exchangeRateToYer: 1.0,
-                  lineMemo: 'التزام/تسوية شراء مخزون: ${item.name}',
+                  lineMemo: 'التزام/تسوية شراء مخزون: \${item.name}',
                 ),
               ]
             : [
@@ -296,7 +296,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   creditForeign: 0,
                   currency: AppCurrency.yer,
                   exchangeRateToYer: 1.0,
-                  lineMemo: 'بيع/صرف مخزون: ${item.name} ($qty ${item.unit})',
+                  lineMemo: 'بيع/صرف مخزون: \${item.name} ($qty${item.unit})',
                 ),
                 JournalLine(
                   accountId: inventoryAcc.id,
@@ -305,20 +305,20 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   creditForeign: totalYer,
                   currency: AppCurrency.yer,
                   exchangeRateToYer: 1.0,
-                  lineMemo: 'تخفيض مخزون: ${item.name} ($qty ${item.unit})',
+                  lineMemo: 'تخفيض مخزون: \${item.name} ($qty${item.unit})',
                 ),
               ];
 
         final entry = JournalEntry(
-          id: 'INV-JV-${DateTime.now().microsecondsSinceEpoch}',
+          id: 'INV-JV-\${DateTime.now().microsecondsSinceEpoch}',
           referenceNumber: refText,
           date: DateTime.now(),
           voucherType: isPurchase
               ? VoucherType.inventoryPurchase
               : VoucherType.inventorySale,
           description: isPurchase
-              ? 'شراء مخزني للصنف ${item.name} (${qty.toStringAsFixed(2)} ${item.unit})'
-              : 'صرف/بيع مخزني للصنف ${item.name} (${qty.toStringAsFixed(2)} ${item.unit})',
+              ? 'شراء مخزني للصنف \${item.name} (${qty.toStringAsFixed(2)}${item.unit})'
+              : 'صرف/بيع مخزني للصنف \${item.name} (${qty.toStringAsFixed(2)}${item.unit})',
           lines: lines,
           status: EntryStatus.draft,
           createdBy: widget.actorName,
@@ -345,12 +345,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
       _refController.clear();
       _showSnack(
         isPurchase
-            ? 'تم تسجيل الشراء وتحديث المتوسط المرجح للتكلفة (${updatedItem.weightedAverageCostYer.toStringAsFixed(2)} ر.ي).'
+            ? 'تم تسجيل الشراء وتحديث المتوسط المرجح للتكلفة (\${updatedItem.weightedAverageCostYer.toStringAsFixed(2)} ر.ي).'
             : 'تم تسجيل الصرف/البيع وتحديث رصيد المخزون بنجاح.',
       );
     } catch (e) {
       if (mounted) setState(() => _isSubmitting = false);
-      _showSnack('تعذر تسجيل الحركة المخزنية: $e', isError: true);
+      _showSnack('تعذر تسجيل الحركة المخزنية: \$e', isError: true);
     }
   }
 
@@ -371,7 +371,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
               ),
               Text(
-                'إجمالي قيمة المخزون: ${_formatMoney(_totalInventoryValueYer)}',
+                'إجمالي قيمة المخزون: \${_formatMoney(_totalInventoryValueYer)}',
                 style: const TextStyle(fontSize: 12, color: Color(0xFFE5BE63)),
               ),
             ],
@@ -505,7 +505,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               Expanded(
                 flex: 2,
                 child: DropdownButtonFormField<String>(
-                  initialValue: _items.any((e) => e.id == _selectedItemId)
+                  value: _items.any((e) => e.id == _selectedItemId)
                       ? _selectedItemId
                       : null,
                   dropdownColor: const Color(0xFF1D2937),
@@ -518,7 +518,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       .map(
                         (item) => DropdownMenuItem(
                           value: item.id,
-                          child: Text('${item.sku} - ${item.name}'),
+                          child: Text('${item.sku} -${item.name}'),
                         ),
                       )
                       .toList(),
@@ -528,7 +528,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  initialValue: _movementType,
+                  value: _movementType,
                   dropdownColor: const Color(0xFF1D2937),
                   style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(
@@ -577,7 +577,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: DropdownButtonFormField<AppCurrency>(
-                  initialValue: _movementCurrency,
+                  value: _movementCurrency,
                   dropdownColor: const Color(0xFF1D2937),
                   style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(
@@ -642,7 +642,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${item.sku} • ${item.name}',
+                  '${item.sku} •${item.name}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -651,22 +651,4 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'الرصيد: ${item.quantityOnHand.toStringAsFixed(2)} ${item.unit} • متوسط التكلفة: ${item.weightedAverageCostYer.toStringAsFixed(2)} ر.ي',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            _formatMoney(totalValYer),
-            style: const TextStyle(
-              color: Color(0xFF4ADE80),
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+                  'ال
