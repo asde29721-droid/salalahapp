@@ -43,13 +43,18 @@ class _DraftLineController {
     required this.currency,
     required double defaultRate,
   })  : rateController = TextEditingController(
-          text: defaultRate.toStringAsFixed(2),
+          text: (currency == AppCurrency.yer ? 1.0 : defaultRate)
+              .toStringAsFixed(2),
         ),
         debitController = TextEditingController(text: '0.00'),
         creditController = TextEditingController(text: '0.00'),
         memoController = TextEditingController();
 
-  double get rate => double.tryParse(rateController.text.trim()) ?? 0.0;
+  double get rate {
+    if (currency == AppCurrency.yer) return 1.0;
+    return double.tryParse(rateController.text.trim()) ?? 0.0;
+  }
+
   double get debitForeign =>
       double.tryParse(debitController.text.trim()) ?? 0.0;
   double get creditForeign =>
@@ -66,6 +71,15 @@ class _DraftLineController {
 }
 
 class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
+  // الترتيب المعتمد للعملات الرئيسية: 1. الريال اليمني، 2. الريال السعودي، 3. الدولار الأمريكي
+  static const List<AppCurrency> _orderedCurrencies = [
+    AppCurrency.yer,
+    AppCurrency.sar,
+    AppCurrency.usd,
+    AppCurrency.aed,
+    AppCurrency.eur,
+  ];
+
   final _refController = TextEditingController();
   final _docRefController = TextEditingController();
   final _descController = TextEditingController();
@@ -85,6 +99,12 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
   Map<String, AccountNode> get _accountsById => {
         for (final acc in widget.accounts) acc.id: acc,
       };
+
+  double _rateForCurrency(AppCurrency currency) {
+    if (currency == AppCurrency.yer) return 1.0;
+    final raw = widget.exchangeRatesToYer[currency] ?? 1.0;
+    return raw > 0 ? raw : 1.0;
+  }
 
   @override
   void initState() {
@@ -127,12 +147,12 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
       _DraftLineController(
         accountId: firstAccId,
         currency: AppCurrency.yer,
-        defaultRate: widget.exchangeRatesToYer[AppCurrency.yer] ?? 1.0,
+        defaultRate: 1.0,
       ),
       _DraftLineController(
         accountId: secondAccId,
         currency: AppCurrency.yer,
-        defaultRate: widget.exchangeRatesToYer[AppCurrency.yer] ?? 1.0,
+        defaultRate: 1.0,
       ),
     ]);
   }
@@ -145,7 +165,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
         _DraftLineController(
           accountId: fallbackId,
           currency: AppCurrency.yer,
-          defaultRate: widget.exchangeRatesToYer[AppCurrency.yer] ?? 1.0,
+          defaultRate: 1.0,
         ),
       );
     });
@@ -235,9 +255,48 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _entryDate = picked);
     }
+  }
+
+  Future<bool> _confirmAction({
+    required String title,
+    required String body,
+    required String confirmLabel,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF151E28),
+          title: Text(
+            title,
+            style: const TextStyle(color: Colors.white, fontSize: 15),
+          ),
+          content: Text(
+            body,
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFC89D3C),
+                foregroundColor: const Color(0xFF0E141B),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(confirmLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+    return result == true;
   }
 
   Future<void> _submitAndPostEntry() async {
@@ -251,6 +310,14 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
     }
     if (desc.isEmpty) {
       _showSnack('يرجى كتابة بيان/شرح واضح للقيد.', isError: true);
+      return;
+    }
+    if (widget.accountingService.isDateInLockedPeriod(_entryDate)) {
+      final periodKey = widget.accountingService.formatPeriodKey(_entryDate);
+      _showSnack(
+        'الفترة المالية ($periodKey) مقفلة ولا يُسمح بترحيل قيود جديدة فيها.',
+        isError: true,
+      );
       return;
     }
 
@@ -312,6 +379,14 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
 
   Future<void> _reverseEntry(JournalEntry entry) async {
     if (_isSubmitting) return;
+    final confirmed = await _confirmAction(
+      title: 'تأكيد إنشاء قيد عكسي',
+      body:
+          'سيتم ترحيل قيد عكسي مستقل للقيد (${entry.referenceNumber}) دون حذف القيد الأصلي حفاظاً على مسار التدقيق.',
+      confirmLabel: 'اعتماد القيد العكسي',
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() => _isSubmitting = true);
     final res = await widget.firestoreService.reverseAndPersistEntry(
       companyId: widget.companyId,
@@ -335,6 +410,15 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
 
   Future<void> _lockCurrentPeriod() async {
     if (_isSubmitting) return;
+    final periodKey = widget.accountingService.formatPeriodKey(_entryDate);
+    final confirmed = await _confirmAction(
+      title: 'تأكيد إقفال الفترة المالية ($periodKey)',
+      body:
+          'بعد إقفال الفترة ($periodKey) سيُمنع ترحيل أي قيود جديدة عليها لضمان سلامة الختام المالي.',
+      confirmLabel: 'إقفال الفترة',
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() => _isSubmitting = true);
     final res = await widget.firestoreService.lockPeriodAndPersist(
       companyId: widget.companyId,
@@ -372,11 +456,17 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
           ),
           actions: [
             TextButton.icon(
-              onPressed: _isSubmitting ? null : _lockCurrentPeriod,
-              icon: const Icon(Icons.lock_outline, color: Color(0xFFE5BE63)),
+              onPressed: (_isSubmitting || isLocked) ? null : _lockCurrentPeriod,
+              icon: Icon(
+                isLocked ? Icons.lock : Icons.lock_outline,
+                color: isLocked ? Colors.white38 : const Color(0xFFE5BE63),
+              ),
               label: Text(
-                'إقفال $periodKey',
-                style: const TextStyle(color: Color(0xFFE5BE63), fontSize: 12),
+                isLocked ? 'مقفلة $periodKey' : 'إقفال $periodKey',
+                style: TextStyle(
+                  color: isLocked ? Colors.white38 : const Color(0xFFE5BE63),
+                  fontSize: 12,
+                ),
               ),
             ),
           ],
@@ -390,7 +480,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
             const SizedBox(height: 12),
             _buildLinesCard(),
             const SizedBox(height: 12),
-            _buildBalanceSummaryCard(),
+            _buildBalanceSummaryCard(isLocked: isLocked),
             const SizedBox(height: 18),
             const Text(
               'سجل القيود المحاسبية',
@@ -433,8 +523,8 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
           Expanded(
             child: Text(
               isLocked
-                  ? 'الفترة المالية ($periodKey) مقفلة — لا يمكن ترحيل قيود جديدة فيها.'
-                  : 'الفترة المالية ($periodKey) مفتوحة للترحيل وفق القيد المزدوج.',
+                  ? 'الفترة المالية ($periodKey) مقفلة — القيود المرحّلة محمية ولا يمكن ترحيل قيود جديدة فيها.'
+                  : 'الفترة المالية ($periodKey) مفتوحة للترحيل وفق القيد المزدوج ومسار التدقيق.',
               style: const TextStyle(color: Colors.white, fontSize: 12.5),
             ),
           ),
@@ -613,7 +703,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                             labelText: 'العملة',
                             labelStyle: TextStyle(color: Colors.white70),
                           ),
-                          items: AppCurrency.values
+                          items: _orderedCurrencies
                               .map(
                                 (c) => DropdownMenuItem(
                                   value: c,
@@ -626,8 +716,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                               setState(() {
                                 line.currency = c;
                                 line.rateController.text =
-                                    (widget.exchangeRatesToYer[c] ?? 1.0)
-                                        .toStringAsFixed(2);
+                                    _rateForCurrency(c).toStringAsFixed(2);
                               });
                             }
                           },
@@ -655,7 +744,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                           style: const TextStyle(color: Colors.white),
                           onChanged: (_) => setState(() {}),
                           decoration: const InputDecoration(
-                            labelText: 'مدين (أجنبي/محلي)',
+                            labelText: 'مدين',
                             labelStyle: TextStyle(color: Colors.white70),
                           ),
                         ),
@@ -670,7 +759,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                           style: const TextStyle(color: Colors.white),
                           onChanged: (_) => setState(() {}),
                           decoration: const InputDecoration(
-                            labelText: 'دائن (أجنبي/محلي)',
+                            labelText: 'دائن',
                             labelStyle: TextStyle(color: Colors.white70),
                           ),
                         ),
@@ -679,10 +768,15 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                       Expanded(
                         child: TextField(
                           controller: line.rateController,
+                          enabled: line.currency != AppCurrency.yer,
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
-                          style: const TextStyle(color: Colors.white),
+                          style: TextStyle(
+                            color: line.currency == AppCurrency.yer
+                                ? Colors.white54
+                                : Colors.white,
+                          ),
                           onChanged: (_) => setState(() {}),
                           decoration: const InputDecoration(
                             labelText: 'سعر الصرف (ر.ي)',
@@ -701,7 +795,9 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
     );
   }
 
-  Widget _buildBalanceSummaryCard() {
+  Widget _buildBalanceSummaryCard({required bool isLocked}) {
+    final canPost = !_isSubmitting && !isLocked;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -738,7 +834,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: _isSubmitting ? null : _submitAndPostEntry,
+              onPressed: canPost ? _submitAndPostEntry : null,
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFC89D3C),
                 foregroundColor: const Color(0xFF0E141B),
@@ -746,9 +842,11 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
               ),
               icon: const Icon(Icons.check_circle_outline),
               label: Text(
-                _isSubmitting
-                    ? 'جاري الترحيل...'
-                    : 'ترحيل واعتماد القيد المحاسبي',
+                isLocked
+                    ? 'الفترة مقفلة — الترحيل متوقف'
+                    : _isSubmitting
+                        ? 'جاري الترحيل...'
+                        : 'ترحيل واعتماد القيد المحاسبي',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
