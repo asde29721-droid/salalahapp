@@ -92,7 +92,7 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
         }
       }
     } on FirebaseAuthException catch (e) {
-      String msg = 'تعذر إتمام العملية: \${e.message}';
+      String msg = 'تعذر إتمام العملية: ${e.message}';
       if (e.code == 'user-not-found') {
         msg = 'هذا البريد الإلكتروني غير مسجل.';
       } else if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
@@ -104,7 +104,7 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
       }
       _showMsg(msg);
     } catch (e) {
-      _showMsg('حدث خطأ غير متوقع: \$e');
+      _showMsg('حدث خطأ غير متوقع: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -341,4 +341,211 @@ class SalalahPortalScreen extends StatelessWidget {
     required this.defaultRatesToYer,
   });
 
-  String get _display
+  String get _displayName {
+    final name = (user.displayName ?? '').trim();
+    if (name.isNotEmpty) return name;
+    final email = (user.email ?? '').trim();
+    if (email.contains('@')) return email.split('@').first;
+    return 'أبو سالم';
+  }
+
+  void _openAccounting(BuildContext context) {
+    final accountingService = AccountingService();
+    final firestoreService = FirestoreAccountingService(
+      engine: accountingService,
+    );
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AccountingHomeScreen(
+          companyId: 'salalah-hub-main',
+          companyName: 'صلالة للمحاسبة',
+          accountingService: accountingService,
+          firestoreService: firestoreService,
+          initialAccounts: defaultAccounts,
+          initialExchangeRatesToYer: defaultRatesToYer,
+          currentRole: UserRole.owner,
+          actorName: _displayName,
+          actorId: user.uid,
+        ),
+      ),
+    );
+  }
+
+  void _openChat(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SalalahChatScreen(
+          currentUserId: user.uid,
+          currentUserName: _displayName,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0A0A0C),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF141820),
+          foregroundColor: Colors.white,
+          title: const Text(
+            'صلالة للمحاسبة والشات',
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'تسجيل الخروج',
+              onPressed: () => FirebaseAuth.instance.signOut(),
+              icon: const Icon(Icons.logout_rounded, color: Color(0xFFD4AF37)),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF181D27), Color(0xFF10131A)],
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: const Color(0xFFD4AF37).withOpacity(0.35),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'مرحباً، $_displayName',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        user.email ?? '',
+                        style: const TextStyle(
+                          color: Color(0xFFD4AF37),
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'اختر البوابة التي ترغب بالدخول إليها الآن:',
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _buildPortalCard(
+                          title: 'صلالة للمحاسبة',
+                          subtitle: 'النظام المحاسبي الدولي\nIFRS / IAS',
+                          icon: Icons.account_balance_wallet_rounded,
+                          accent: const Color(0xFFD4AF37),
+                          onTap: () => _openAccounting(context),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: _buildPortalCard(
+                          title: 'صلالة شات',
+                          subtitle: 'التواصل الفوري\nوالمحادثات المباشرة',
+                          icon: Icons.chat_rounded,
+                          accent: const Color(0xFF00A884),
+                          onTap: () => _openChat(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'صلالة • معايير دولية وأمان سحابي متكامل',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white38, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPortalCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color accent,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: const Color(0xFF141820),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: accent.withOpacity(0.55), width: 1.3),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withOpacity(0.12),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircleAvatar(
+              radius: 34,
+              backgroundColor: accent.withOpacity(0.16),
+              child: Icon(icon, color: accent, size: 34),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+// END_OF_FILE
