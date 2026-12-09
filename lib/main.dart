@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'نماذج/accounting_models.dart';
-import 'خدمات/accounting_service.dart';
-import 'خدمات/firestore_accounting_service.dart';
-import 'شاشات/محاسبة/accounting_home_screen.dart';
+import 'package:salalahapp/نماذج/accounting_models.dart';
+import 'package:salalahapp/خدمات/accounting_service.dart';
+import 'package:salalahapp/خدمات/firestore_accounting_service.dart';
+import 'package:salalahapp/شاشات/محاسبة/accounting_home_screen.dart';
 
 void main() {
   runZonedGuarded<Future<void>>(
