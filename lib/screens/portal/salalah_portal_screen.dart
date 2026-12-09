@@ -375,10 +375,7 @@ class SalalahPortalScreen extends StatelessWidget {
   void _openChat(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => SalalahChatScreen(
-          currentUserId: user.uid,
-          currentUserName: _displayName,
-        ),
+        builder: (_) => const SalalahChatScreen(),
       ),
     );
   }
