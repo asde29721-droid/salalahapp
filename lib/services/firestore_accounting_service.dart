@@ -1,157 +1,292 @@
-import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/accounting_models.dart';
-
-typedef JsonMap = Map<String, dynamic>;
+import 'accounting_service.dart';
 
 class FirestoreAccountingService {
-  final FirebaseFirestore _db;
+  final FirebaseFirestore _firestore;
+  final AccountingService _engine;
 
-  FirestoreAccountingService({FirebaseFirestore? firestore})
-      : _db = firestore ?? FirebaseFirestore.instance;
+  FirestoreAccountingService({
+    FirebaseFirestore? firestore,
+    AccountingService? engine,
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _engine = engine ?? AccountingService();
 
-  CollectionReference<JsonMap> _accountsCol(String companyId) =>
-      _db.collection('companies').doc(companyId).collection('accounts');
+  AccountingService get engine => _engine;
 
-  CollectionReference<JsonMap> _inventoryCol(String companyId) =>
-      _db.collection('companies').doc(companyId).collection('inventory_items');
+  CollectionReference> _companyDoc(String companyId) {
+    return _firestore.collection('companies').doc(companyId).collection;
+  }
 
-  CollectionReference<JsonMap> _journalsCol(String companyId) =>
-      _db.collection('companies').doc(companyId).collection('journal_vouchers');
+  CollectionReference> _accountsCol(String companyId) {
+    return _companyDoc(companyId)('accounts');
+  }
 
-  CollectionReference<JsonMap> _auditLogsCol(String companyId) =>
-      _db.collection('companies').doc(companyId).collection('audit_logs');
+  CollectionReference> _entriesCol(String companyId) {
+    return _companyDoc(companyId)('journal_entries');
+  }
 
-  DocumentReference<JsonMap> _settingsDoc(String companyId) =>
-      _db.collection('companies').doc(companyId).collection('settings').doc('general');
+  CollectionReference> _inventoryCol(String companyId) {
+    return _companyDoc(companyId)('inventory_items');
+  }
 
-  Future<void> ensureDefaultCompanyData({
-    required String companyId,
-    required String companyName,
-    required List<AccountNode> defaultAccounts,
-    required List<InventoryItem> defaultInventory,
-    required Map<AppCurrency, double> defaultRatesToYer,
-  }) async {
-    final settingsSnap = await _settingsDoc(companyId).get();
-    if (!settingsSnap.exists) {
-      await _settingsDoc(companyId).set({
-        'companyId': companyId,
-        'companyName': companyName,
-        'baseCurrency': AppCurrency.yer.code,
-        'lockedPeriods': <String>[],
-        'exchangeRatesToYer': {
-          for (final entry in defaultRatesToYer.entries)
-            entry.key.code: entry.value,
-        },
-        'updatedAt': DateTime.now().toIso8601String(),
-      }, SetOptions(merge: true));
-    }
+  CollectionReference> _auditCol(String companyId) {
+    return _companyDoc(companyId)('audit_logs');
+  }
 
-    final existingAccounts = await _accountsCol(companyId).limit(1).get();
-    if (existingAccounts.docs.isEmpty && defaultAccounts.isNotEmpty) {
-      final batch = _db.batch();
-      for (final acc in defaultAccounts) {
-        batch.set(_accountsCol(companyId).doc(acc.id), acc.toMap());
-      }
-      await batch.commit();
-    }
-
-    final existingInventory = await _inventoryCol(companyId).limit(1).get();
-    if (existingInventory.docs.isEmpty && defaultInventory.isNotEmpty) {
-      final batch = _db.batch();
-      for (final item in defaultInventory) {
-        batch.set(_inventoryCol(companyId).doc(item.id), item.toMap());
-      }
-      await batch.commit();
-    }
+  CollectionReference> _periodsCol(String companyId) {
+    return _companyDoc(companyId)('locked_periods');
   }
 
   Stream<List<AccountNode>> watchAccounts(String companyId) {
     return _accountsCol(companyId).orderBy('code').snapshots().map(
           (snap) => snap.docs
-              .map((doc) => AccountNode.fromMap(doc.data(), docId: doc.id))
-              .toList(),
-        );
-  }
-
-  Stream<List<InventoryItem>> watchInventoryItems(String companyId) {
-    return _inventoryCol(companyId).orderBy('sku').snapshots().map(
-          (snap) => snap.docs
-              .map((doc) => InventoryItem.fromMap(doc.data(), docId: doc.id))
+              .map((d) => AccountNode.fromMap(d.data(), docId: d.id))
               .toList(),
         );
   }
 
   Stream<List<JournalEntry>> watchJournalEntries(String companyId) {
-    return _journalsCol(companyId)
+    return _entriesCol(companyId)
         .orderBy('date', descending: true)
         .snapshots()
         .map(
           (snap) => snap.docs
-              .map((doc) => JournalEntry.fromMap(doc.data(), docId: doc.id))
+              .map((d) => JournalEntry.fromMap(d.data(), docId: d.id))
+              .toList(),
+        );
+  }
+
+  Stream<List<InventoryItem>> watchInventoryItems(String companyId) {
+    return _inventoryCol(companyId).orderBy('name').snapshots().map(
+          (snap) => snap.docs
+              .map((d) => InventoryItem.fromMap(d.data(), docId: d.id))
               .toList(),
         );
   }
 
   Stream<List<AuditLogRecord>> watchAuditLogs(String companyId) {
-    return _auditLogsCol(companyId)
+    return _auditCol(companyId)
         .orderBy('timestamp', descending: true)
+        .limit(300)
         .snapshots()
         .map(
           (snap) => snap.docs
-              .map((doc) => AuditLogRecord.fromMap(doc.data(), docId: doc.id))
+              .map((d) => AuditLogRecord.fromMap(d.data(), docId: d.id))
               .toList(),
         );
   }
 
-  Stream<JsonMap> watchSettings(String companyId) {
-    return _settingsDoc(companyId).snapshots().map((doc) => doc.data() ?? <String, dynamic>{});
+  Future<void> syncControlState(String companyId) async {
+    final periodsSnap = await _periodsCol(companyId).get();
+    final lockedSet = periodsSnap.docs
+        .map((d) => (d.data()['periodKey'] ?? d.id).toString())
+        .where((k) => k.isNotEmpty)
+        .toSet();
+
+    final auditSnap = await _auditCol(companyId)
+        .orderBy('timestamp', descending: false)
+        .limit(500)
+        .get();
+    final logs = auditSnap.docs
+        .map((d) => AuditLogRecord.fromMap(d.data(), docId: d.id))
+        .toList();
+
+    _engine.hydrateState(lockedPeriods: lockedSet, auditLogs: logs);
   }
 
-  Future<void> saveAccount(String companyId, AccountNode account) async {
-    await _accountsCol(companyId)
-        .doc(account.id)
-        .set(account.toMap(), SetOptions(merge: true));
-  }
-
-  Future<void> saveInventoryItem(String companyId, InventoryItem item) async {
-    await _inventoryCol(companyId)
-        .doc(item.id)
-        .set(item.toMap(), SetOptions(merge: true));
-  }
-
-  Future<void> saveJournalEntry(String companyId, JournalEntry entry) async {
-    await _journalsCol(companyId)
-        .doc(entry.id)
-        .set(entry.toMap(), SetOptions(merge: true));
-  }
-
-  Future<void> saveAuditLog(String companyId, AuditLogRecord log) async {
-    await _auditLogsCol(companyId)
-        .doc(log.id)
-        .set(log.toMap(), SetOptions(merge: true));
-  }
-
-  Future<void> saveLockedPeriods(
+  Future<AccountingResult<bool>> saveAccount(
     String companyId,
-    Set<String> lockedPeriods,
+    AccountNode account,
   ) async {
-    await _settingsDoc(companyId).set({
-      'lockedPeriods': lockedPeriods.toList()..sort(),
-      'updatedAt': DateTime.now().toIso8601String(),
-    }, SetOptions(merge: true));
+    try {
+      final docId = account.id.isNotEmpty
+          ? account.id
+          : _accountsCol(companyId).doc().id;
+      final cleanAccount = account.copyWith(id: docId);
+      await _accountsCol(companyId)
+          .doc(docId)
+          .set(cleanAccount.toMap(), SetOptions(merge: true));
+      return AccountingResult.success(true);
+    } catch (e) {
+      return AccountingResult.failure('تعذر حفظ الحساب في السحابة: $e');
+    }
   }
 
-  Future<void> saveExchangeRates(
-    String companyId,
-    Map<AppCurrency, double> ratesToYer,
-  ) async {
-    await _settingsDoc(companyId).set({
-      'exchangeRatesToYer': {
-        for (final entry in ratesToYer.entries)
-          entry.key.code: entry.value,
-      },
-      'updatedAt': DateTime.now().toIso8601String(),
-    }, SetOptions(merge: true));
+  Future<AccountingResult<String>> lockPeriodAndPersist({
+    required String companyId,
+    required int year,
+    required int month,
+    required String actorId,
+    required String actorName,
+    required UserRole actorRole,
+  }) async {
+    try {
+      await syncControlState(companyId);
+      final res = _engine.lockPeriod(
+        year: year,
+        month: month,
+        actorId: actorId,
+        actorName: actorName,
+        actorRole: actorRole,
+      );
+      if (!res.isSuccess || res.data == null) {
+        return res;
+      }
+
+      final periodKey = res.data!;
+      final batch = _firestore.batch();
+      batch.set(_periodsCol(companyId).doc(periodKey), {
+        'periodKey': periodKey,
+        'year': year,
+        'month': month,
+        'lockedBy': actorName,
+        'lockedAt': DateTime.now().toIso8601String(),
+      });
+
+      if (_engine.auditLogs.isNotEmpty) {
+        final latestLog = _engine.auditLogs.last;
+        batch.set(_auditCol(companyId).doc(latestLog.id), latestLog.toMap());
+      }
+
+      await batch.commit();
+      return AccountingResult.success(periodKey);
+    } catch (e) {
+      return AccountingResult.failure('تعذر إقفال الفترة المالية: $e');
+    }
+  }
+
+  Future<AccountingResult<JournalEntry>> postAndPersistEntry({
+    required String companyId,
+    required JournalEntry entry,
+    required Map<String, AccountNode> accountsById,
+    required String actorId,
+    required String actorName,
+    required UserRole actorRole,
+  }) async {
+    try {
+      await syncControlState(companyId);
+      final res = _engine.postJournalEntry(
+        entry: entry,
+        accountsById: accountsById,
+        actorId: actorId,
+        actorName: actorName,
+        actorRole: actorRole,
+      );
+      if (!res.isSuccess || res.data == null) {
+        return res;
+      }
+
+      final posted = res.data!;
+      final docId =
+          posted.id.isNotEmpty ? posted.id : _entriesCol(companyId).doc().id;
+      final finalEntry = posted.copyWith(id: docId);
+
+      final batch = _firestore.batch();
+      batch.set(_entriesCol(companyId).doc(docId), finalEntry.toMap());
+
+      if (_engine.auditLogs.isNotEmpty) {
+        final latestLog = _engine.auditLogs.last;
+        batch.set(_auditCol(companyId).doc(latestLog.id), latestLog.toMap());
+      }
+
+      await batch.commit();
+      return AccountingResult.success(finalEntry);
+    } catch (e) {
+      return AccountingResult.failure('تعذر ترحيل القيد وحفظه: $e');
+    }
+  }
+
+  Future<AccountingResult<JournalEntry>> reverseAndPersistEntry({
+    required String companyId,
+    required JournalEntry originalEntry,
+    required DateTime reversalDate,
+    required String reversalReference,
+    required Map<String, AccountNode> accountsById,
+    required String actorId,
+    required String actorName,
+    required UserRole actorRole,
+  }) async {
+    try {
+      await syncControlState(companyId);
+      final res = _engine.createReversalEntry(
+        originalEntry: originalEntry,
+        reversalDate: reversalDate,
+        reversalReference: reversalReference,
+        accountsById: accountsById,
+        actorId: actorId,
+        actorName: actorName,
+        actorRole: actorRole,
+      );
+      if (!res.isSuccess || res.data == null) {
+        return AccountingResult.failure(
+          res.errorMessage ?? 'تعذر إنشاء القيد العكسي.',
+        );
+      }
+
+      final (reversalEntry, updatedOriginal) = res.data!;
+      final batch = _firestore.batch();
+      batch.set(
+        _entriesCol(companyId).doc(reversalEntry.id),
+        reversalEntry.toMap(),
+      );
+      batch.set(
+        _entriesCol(companyId).doc(updatedOriginal.id),
+        updatedOriginal.toMap(),
+      );
+
+      for (final log in _engine.auditLogs.reversed.take(2)) {
+        batch.set(_auditCol(companyId).doc(log.id), log.toMap());
+      }
+
+      await batch.commit();
+      return AccountingResult.success(reversalEntry);
+    } catch (e) {
+      return AccountingResult.failure('تعذر اعتماد القيد العكسي سحابياً: $e');
+    }
+  }
+
+  Future<AccountingResult<InventoryItem>> saveInventoryItemAndAudit({
+    required String companyId,
+    required InventoryItem item,
+    required String actionLabel,
+    required String details,
+    required String actorId,
+    required String actorName,
+    required UserRole actorRole,
+  }) async {
+    try {
+      await syncControlState(companyId);
+      final docId =
+          item.id.isNotEmpty ? item.id : _inventoryCol(companyId).doc().id;
+      final cleanItem = item.copyWith(id: docId);
+
+      _engine.hydrateState(
+        auditLogs: [
+          ..._engine.auditLogs,
+          AuditLogRecord(
+            id: 'AUD-${DateTime.now().microsecondsSinceEpoch}',
+            timestamp: DateTime.now(),
+            actorId: actorId,
+            actorName: actorName,
+            actorRole: actorRole,
+            action: actionLabel,
+            entityType: 'INVENTORY_ITEM',
+            entityId: docId,
+            details: details,
+          ),
+        ],
+      );
+
+      final batch = _firestore.batch();
+      batch.set(_inventoryCol(companyId).doc(docId), cleanItem.toMap());
+      final latestLog = _engine.auditLogs.last;
+      batch.set(_auditCol(companyId).doc(latestLog.id), latestLog.toMap());
+
+      await batch.commit();
+      return AccountingResult.success(cleanItem);
+    } catch (e) {
+      return AccountingResult.failure('تعذر حفظ حركة المخزون: $e');
+    }
   }
 }
