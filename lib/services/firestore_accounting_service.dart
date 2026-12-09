@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 import 'package:salalahapp/services/accounting_service.dart';
 
+typedef JsonMap = Map<String, dynamic>;
+
 class FirestoreAccountingService {
   final FirebaseFirestore _firestore;
   final AccountingService _engine;
@@ -14,39 +16,39 @@ class FirestoreAccountingService {
 
   AccountingService get engine => _engine;
 
-  CollectionReference> _companyCols(String companyId) {
+  CollectionReference<JsonMap> _companyCols(String companyId) {
     return _firestore.collection('companies').doc(companyId).collection('meta');
   }
 
-  CollectionReference> _accountsCol(String companyId) {
+  CollectionReference<JsonMap> _accountsCol(String companyId) {
     return _firestore
         .collection('companies')
         .doc(companyId)
         .collection('accounts');
   }
 
-  CollectionReference> _entriesCol(String companyId) {
+  CollectionReference<JsonMap> _entriesCol(String companyId) {
     return _firestore
         .collection('companies')
         .doc(companyId)
         .collection('journal_entries');
   }
 
-  CollectionReference> _inventoryCol(String companyId) {
+  CollectionReference<JsonMap> _inventoryCol(String companyId) {
     return _firestore
         .collection('companies')
         .doc(companyId)
         .collection('inventory_items');
   }
 
-  CollectionReference> _auditCol(String companyId) {
+  CollectionReference<JsonMap> _auditCol(String companyId) {
     return _firestore
         .collection('companies')
         .doc(companyId)
         .collection('audit_logs');
   }
 
-  CollectionReference> _periodsCol(String companyId) {
+  CollectionReference<JsonMap> _periodsCol(String companyId) {
     return _firestore
         .collection('companies')
         .doc(companyId)
