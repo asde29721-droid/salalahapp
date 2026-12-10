@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/message_model.dart';
 
 class ChatService {
   final FirebaseFirestore _firestore;
@@ -15,9 +16,10 @@ class ChatService {
     return _firestore.collection('users').snapshots();
   }
 
-  Stream<QuerySnapshot> messagesStream({
+  Stream<List<MessageModel>> messagesStream({
     required String currentUserId,
     required String receiverId,
+    int limit = 50,
   }) {
     final roomId = buildChatRoomId(currentUserId, receiverId);
     return _firestore
@@ -25,7 +27,13 @@ class ChatService {
         .doc(roomId)
         .collection('messages')
         .orderBy('timestamp', descending: true)
-        .snapshots();
+        .limit(limit)
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => MessageModel.fromFirestore(doc))
+              .toList(),
+        );
   }
 
   Future<void> sendTextMessage({
