@@ -11,11 +11,11 @@ class ChatService {
     return '${ids[0]}_${ids[1]}';
   }
 
-  Stream<QuerySnapshot>> usersStream() {
+  Stream<QuerySnapshot> usersStream() {
     return _firestore.collection('users').snapshots();
   }
 
-  Stream<QuerySnapshot>> messagesStream({
+  Stream<QuerySnapshot> messagesStream({
     required String currentUserId,
     required String receiverId,
   }) {
