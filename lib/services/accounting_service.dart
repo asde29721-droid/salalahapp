@@ -1,16 +1,33 @@
-import '../models/accounting_models.dart';
+import 'package:salalahapp/core/financial_core.dart';
+import 'package:salalahapp/models/accounting_models.dart';
 
 class AccountBalanceSummary {
   final AccountNode account;
   final double debitTotalYer;
   final double creditTotalYer;
   final double netBalanceYer;
+  final bool isRollup;
 
   const AccountBalanceSummary({
     required this.account,
     required this.debitTotalYer,
     required this.creditTotalYer,
     required this.netBalanceYer,
+    this.isRollup = false,
+  });
+}
+
+class AuditChainVerificationResult {
+  final bool isValid;
+  final int checkedRecords;
+  final String? brokenRecordId;
+  final String? reason;
+
+  const AuditChainVerificationResult({
+    required this.isValid,
+    required this.checkedRecords,
+    this.brokenRecordId,
+    this.reason,
   });
 }
 
@@ -24,6 +41,8 @@ class FinancialSnapshot {
   final double netIncomeYer;
   final double trialBalanceDebitYer;
   final double trialBalanceCreditYer;
+  final DateTime? periodStart;
+  final DateTime? periodEnd;
 
   const FinancialSnapshot({
     required this.accountBalances,
@@ -35,10 +54,25 @@ class FinancialSnapshot {
     required this.netIncomeYer,
     required this.trialBalanceDebitYer,
     required this.trialBalanceCreditYer,
+    this.periodStart,
+    this.periodEnd,
   });
 
-  bool get isTrialBalanceBalanced =>
-      (trialBalanceDebitYer - trialBalanceCreditYer).abs() < 0.01;
+  bool get isTrialBalanceBalanced => FinancialMath.isBalanced(
+        trialBalanceDebitYer,
+        trialBalanceCreditYer,
+        tolerance: FinancialMath.trialBalanceTolerance,
+      );
+
+  double get accountingEquationDifferenceYer => FinancialMath.roundMoney(
+        (totalAssetsYer - (totalLiabilitiesYer + totalEquityYer)).abs(),
+      );
+
+  bool get isAccountingEquationBalanced => FinancialMath.isBalanced(
+        totalAssetsYer,
+        totalLiabilitiesYer + totalEquityYer,
+        tolerance: FinancialMath.trialBalanceTolerance,
+      );
 }
 
 class AccountingService {
@@ -73,7 +107,7 @@ class AccountingService {
     return _lockedPeriods.contains(formatPeriodKey(date));
   }
 
-  String _computeSimpleChainHash({
+  String _computeLegacyHash({
     required String previousHash,
     required String id,
     required String action,
@@ -89,7 +123,8 @@ class AccountingService {
     return hash.toRadixString(16).padLeft(8, '0');
   }
 
-  void _recordAudit({
+  /// تسجيل حدث تدقيق جديد محمي ببصمة SHA-256 متسلسلة
+  AuditLogRecord recordAuditEvent({
     required String actorId,
     required String actorName,
     required UserRole actorRole,
@@ -98,31 +133,116 @@ class AccountingService {
     required String entityId,
     required String details,
   }) {
-    final id = 'AUD-${DateTime.now().microsecondsSinceEpoch}';
-    final prevHash =
-        _auditLogs.isNotEmpty ? (_auditLogs.last.entryHash ?? 'GENESIS') : 'GENESIS';
-    final entryHash = _computeSimpleChainHash(
+    final id = MonotonicIdGenerator.next('AUD');
+    final timestamp = DateTime.now().toUtc();
+    final prevHash = _auditLogs.isNotEmpty
+        ? (_auditLogs.last.entryHash ?? AuditCrypto.genesisHash)
+        : AuditCrypto.genesisHash;
+
+    final entryHash = AuditCrypto.computeAuditEntryHash(
       previousHash: prevHash,
       id: id,
+      timestamp: timestamp,
+      actorId: actorId,
       action: action,
+      entityType: entityType,
       entityId: entityId,
       details: details,
     );
 
-    _auditLogs.add(
-      AuditLogRecord(
-        id: id,
-        actorId: actorId,
-        actorName: actorName,
-        actorRole: actorRole,
-        action: action,
-        entityType: entityType,
-        entityId: entityId,
-        timestamp: DateTime.now(),
-        details: details,
-        previousHash: prevHash,
-        entryHash: entryHash,
-      ),
+    final record = AuditLogRecord(
+      id: id,
+      actorId: actorId,
+      actorName: actorName,
+      actorRole: actorRole,
+      action: action,
+      entityType: entityType,
+      entityId: entityId,
+      timestamp: timestamp,
+      details: details,
+      previousHash: prevHash,
+      entryHash: entryHash,
+    );
+
+    _auditLogs.add(record);
+    return record;
+  }
+
+  /// فحص سلامة سلسلة التدقيق بالكامل وكشف أي تعديل أو حذف غير مصرح به
+  AuditChainVerificationResult verifyAuditChain({
+    List<AuditLogRecord>? logs,
+  }) {
+    final target = logs ?? _auditLogs;
+    if (target.isEmpty) {
+      return const AuditChainVerificationResult(
+        isValid: true,
+        checkedRecords: 0,
+      );
+    }
+
+    var expectedPrev = AuditCrypto.genesisHash;
+    for (var i = 0; i < target.length; i++) {
+      final record = target[i];
+      final prev = record.previousHash ?? '';
+      final hash = record.entryHash ?? '';
+
+      if (prev.isEmpty || hash.isEmpty) {
+        return AuditChainVerificationResult(
+          isValid: false,
+          checkedRecords: i,
+          brokenRecordId: record.id,
+          reason:
+              'سجل التدقيق (${record.id}) يفتقد بصمة التجزئة أو الرابط السابق.',
+        );
+      }
+
+      if (prev != expectedPrev) {
+        return AuditChainVerificationResult(
+          isValid: false,
+          checkedRecords: i,
+          brokenRecordId: record.id,
+          reason: 'انقطاع في تسلسل سلسلة التدقيق عند السجل (${record.id}).',
+        );
+      }
+
+      final String recomputed;
+      if (hash.length == 64) {
+        recomputed = AuditCrypto.computeAuditEntryHash(
+          previousHash: prev,
+          id: record.id,
+          timestamp: record.timestamp,
+          actorId: record.actorId,
+          action: record.action,
+          entityType: record.entityType,
+          entityId: record.entityId,
+          details: record.details,
+        );
+      } else {
+        recomputed = _computeLegacyHash(
+          previousHash: prev,
+          id: record.id,
+          action: record.action,
+          entityId: record.entityId,
+          details: record.details,
+        );
+      }
+
+      if (recomputed != hash) {
+        return AuditChainVerificationResult(
+          isValid: false,
+          checkedRecords: i,
+          brokenRecordId: record.id,
+          reason:
+              'عدم تطابق البصمة التشفيرية عند السجل (${record.id})؛ يُشتبه في تعديل البيانات.',
+        );
+      }
+
+      expectedPrev = hash;
+    }
+
+    return AuditChainVerificationResult(
+      isValid: true,
+      checkedRecords: target.length,
     );
   }
 
@@ -136,15 +256,26 @@ class AccountingService {
     if (actorRole != UserRole.owner) {
       return AccountingResult.failure(
         'عذراً، إقفال الفترات المالية متاح لمالك النظام فقط.',
+        errorCode: 'UNAUTHORIZED_OWNER_ONLY',
       );
     }
-    if (month < 1 || month > 12) {
-      return AccountingResult.failure('شهر الفترة المالية غير صالح.');
+    if (year < 2000 || year > 2100 || month < 1 || month > 12) {
+      return AccountingResult.failure(
+        'الفترة المالية المحددة غير صالحة.',
+        errorCode: 'INVALID_PERIOD',
+      );
     }
     final key = '$year-${month.toString().padLeft(2, '0')}';
+    if (_lockedPeriods.contains(key)) {
+      return AccountingResult.failure(
+        'الفترة المالية $key مقفلة مسبقاً.',
+        errorCode: 'PERIOD_ALREADY_LOCKED',
+      );
+    }
+
     _lockedPeriods.add(key);
 
-    _recordAudit(
+    recordAuditEvent(
       actorId: actorId,
       actorName: actorName,
       actorRole: actorRole,
@@ -165,7 +296,10 @@ class AccountingService {
     required UserRole actorRole,
   }) {
     if (actorRole != UserRole.owner && actorRole != UserRole.employee) {
-      return AccountingResult.failure('صلاحية غير مصرح لها بترحيل القيود.');
+      return AccountingResult.failure(
+        'صلاحية غير مصرح لها بترحيل القيود.',
+        errorCode: 'UNAUTHORIZED_POST',
+      );
     }
 
     if (entry.status == EntryStatus.posted ||
@@ -173,43 +307,56 @@ class AccountingService {
         entry.status == EntryStatus.reversed) {
       return AccountingResult.failure(
         'هذا القيد مرحّل أو مقفل أو معكوس مسبقاً ولا يمكن إعادة ترحيله مباشرة.',
+        errorCode: 'ENTRY_ALREADY_FINALIZED',
       );
     }
 
     if (isDateInLockedPeriod(entry.date)) {
       return AccountingResult.failure(
         'لا يمكن ترحيل القيد؛ الفترة المالية الخاصة بتاريخ القيد مقفلة.',
+        errorCode: 'PERIOD_LOCKED',
       );
     }
 
     if (entry.lines.length < 2) {
       return AccountingResult.failure(
         'القيد المزدوج يتطلب سطرين على الأقل (طرف مدين وطرف دائن).',
+        errorCode: 'INSUFFICIENT_LINES',
       );
     }
 
     var hasDebit = false;
     var hasCredit = false;
+    final sanitizedLines = <JournalLine>[];
 
     for (final line in entry.lines) {
-      if (line.debitForeign < 0 || line.creditForeign < 0) {
+      if (!FinancialMath.isFiniteNonNegative(line.debitForeign) ||
+          !FinancialMath.isFiniteNonNegative(line.creditForeign)) {
         return AccountingResult.failure(
-          'لا يُسمح بقيم سالبة في المدين أو الدائن.',
+          'لا يُسمح بقيم سالبة أو غير صالحة في المدين أو الدائن.',
+          errorCode: 'INVALID_LINE_AMOUNT',
         );
       }
       if (line.debitForeign > 0 && line.creditForeign > 0) {
         return AccountingResult.failure(
           'لا يُسمح بوضع مبلغ مدين ودائن معاً في نفس السطر.',
+          errorCode: 'DUAL_SIDED_LINE',
         );
       }
-      if (line.debitForeign == 0 && line.creditForeign == 0) {
-        return AccountingResult.failure('يوجد سطر في القيد بقيمة صفرية.');
-      }
-      if (line.exchangeRateToYer <= 0) {
+      if (FinancialMath.isZero(line.debitForeign) &&
+          FinancialMath.isZero(line.creditForeign)) {
         return AccountingResult.failure(
-          'سعر الصرف مقابل الريال اليمني يجب أن يكون أكبر من صفر.',
+          'يوجد سطر في القيد بقيمة صفرية.',
+          errorCode: 'ZERO_VALUE_LINE',
         );
       }
+      if (!FinancialMath.isFinitePositive(line.exchangeRateToYer)) {
+        return AccountingResult.failure(
+          'سعر الصرف مقابل الريال اليمني يجب أن يكون رقماً موجباً أكبر من صفر.',
+          errorCode: 'INVALID_FX_RATE',
+        );
+      }
+
       if (line.debitForeign > 0) hasDebit = true;
       if (line.creditForeign > 0) hasCredit = true;
 
@@ -217,40 +364,66 @@ class AccountingService {
       if (account == null) {
         return AccountingResult.failure(
           'الحساب (${line.accountName}) غير موجود في شجرة الحسابات.',
+          errorCode: 'ACCOUNT_NOT_FOUND',
         );
       }
       if (!account.isActive) {
         return AccountingResult.failure(
           'الحساب (${account.name}) غير نشط/موقوف.',
+          errorCode: 'ACCOUNT_INACTIVE',
         );
       }
       if (!account.allowsDirectPosting) {
         return AccountingResult.failure(
           'الحساب (${account.name}) حساب تجميعي ولا يقبل الترحيل المباشر.',
+          errorCode: 'ACCOUNT_NOT_POSTABLE',
         );
       }
+
+      sanitizedLines.add(
+        line.copyWith(
+          accountName: account.name,
+          debitForeign: FinancialMath.roundMoney(line.debitForeign),
+          creditForeign: FinancialMath.roundMoney(line.creditForeign),
+          exchangeRateToYer: FinancialMath.roundRate(line.exchangeRateToYer),
+        ),
+      );
     }
 
     if (!hasDebit || !hasCredit) {
       return AccountingResult.failure(
         'يجب أن يحتوي القيد على طرف مدين واحد على الأقل وطرف دائن واحد على الأقل.',
+        errorCode: 'MISSING_DOUBLE_ENTRY_SIDE',
       );
     }
 
-    if (!entry.isBalancedYer) {
-      return AccountingResult.failure(
-        'القيد غير متوازن بالعملة الأساسية (YER): المدين ${entry.totalDebitYer.toStringAsFixed(2)} والدائن ${entry.totalCreditYer.toStringAsFixed(2)}.',
-      );
-    }
+    final resolvedId = entry.id.trim().isNotEmpty
+        ? entry.id.trim()
+        : MonotonicIdGenerator.next('JE');
+    final resolvedRef = entry.referenceNumber.trim().isNotEmpty
+        ? entry.referenceNumber.trim()
+        : resolvedId;
 
-    final postedEntry = entry.copyWith(
-      lines: List.unmodifiable(entry.lines),
-      status: EntryStatus.posted,
-      postedBy: actorName,
-      postedAt: DateTime.now(),
+    final candidateEntry = entry.copyWith(
+      id: resolvedId,
+      referenceNumber: resolvedRef,
+      lines: List.unmodifiable(sanitizedLines),
     );
 
-    _recordAudit(
+    if (!candidateEntry.isBalancedYer) {
+      return AccountingResult.failure(
+        'القيد غير متوازن بالعملة الأساسية (YER): المدين ${candidateEntry.totalDebitYer.toStringAsFixed(2)} والدائن ${candidateEntry.totalCreditYer.toStringAsFixed(2)}.',
+        errorCode: 'UNBALANCED_ENTRY',
+      );
+    }
+
+    final postedEntry = candidateEntry.copyWith(
+      status: EntryStatus.posted,
+      postedBy: actorName,
+      postedAt: DateTime.now().toUtc(),
+    );
+
+    recordAuditEvent(
       actorId: actorId,
       actorName: actorName,
       actorRole: actorRole,
@@ -277,16 +450,19 @@ class AccountingService {
     if (actorRole != UserRole.owner) {
       return AccountingResult.failure(
         'إنشاء القيود العكسية متاح لمالك النظام فقط.',
+        errorCode: 'UNAUTHORIZED_OWNER_ONLY',
       );
     }
     if (originalEntry.status != EntryStatus.posted) {
       return AccountingResult.failure(
         'يمكن عكس القيود المرحّلة فقط وغير المقفلة أو المعكوسة.',
+        errorCode: 'INVALID_REVERSAL_STATUS',
       );
     }
     if (isDateInLockedPeriod(reversalDate)) {
       return AccountingResult.failure(
         'لا يمكن تسجيل القيد العكسي في فترة مالية مقفلة.',
+        errorCode: 'PERIOD_LOCKED',
       );
     }
 
@@ -300,12 +476,13 @@ class AccountingService {
             currency: l.currency,
             exchangeRateToYer: l.exchangeRateToYer,
             lineMemo: 'عكس القيد ${originalEntry.referenceNumber}',
+            costCenterId: l.costCenterId,
           ),
         )
         .toList();
 
     final reversalDraft = JournalEntry(
-      id: 'REV-${DateTime.now().microsecondsSinceEpoch}',
+      id: MonotonicIdGenerator.next('REV'),
       referenceNumber: reversalReference,
       date: reversalDate,
       voucherType: VoucherType.reversal,
@@ -315,7 +492,7 @@ class AccountingService {
       lines: reversedLines,
       status: EntryStatus.draft,
       createdBy: actorName,
-      createdAt: DateTime.now(),
+      createdAt: DateTime.now().toUtc(),
       reversalOfEntryId: originalEntry.id,
     );
 
@@ -330,6 +507,7 @@ class AccountingService {
     if (!postRes.isSuccess || postRes.data == null) {
       return AccountingResult.failure(
         postRes.errorMessage ?? 'تعذر ترحيل القيد العكسي.',
+        errorCode: postRes.errorCode ?? 'REVERSAL_POST_FAILED',
       );
     }
 
@@ -339,7 +517,7 @@ class AccountingService {
       reversedByEntryId: postedReversal.id,
     );
 
-    _recordAudit(
+    recordAuditEvent(
       actorId: actorId,
       actorName: actorName,
       actorRole: actorRole,
@@ -363,7 +541,7 @@ class AccountingService {
     if (entry.status == EntryStatus.posted ||
         entry.status == EntryStatus.locked ||
         entry.status == EntryStatus.reversed) {
-      _recordAudit(
+      recordAuditEvent(
         actorId: actorId,
         actorName: actorName,
         actorRole: actorRole,
@@ -375,6 +553,7 @@ class AccountingService {
       );
       return AccountingResult.failure(
         'لا يجوز تعديل أو حذف قيد مرحّل أو مقفل أو معكوس مباشرة؛ استخدم القيد العكسي المعتمد.',
+        errorCode: 'IMMUTABLE_ENTRY',
       );
     }
     return AccountingResult.success(true);
@@ -389,21 +568,29 @@ class AccountingService {
     required String actorName,
     required UserRole actorRole,
   }) {
-    if (addedQuantity <= 0) {
+    if (!FinancialMath.isFinitePositive(addedQuantity)) {
       return AccountingResult.failure(
         'الكمية المضافة يجب أن تكون أكبر من صفر.',
+        errorCode: 'INVALID_QUANTITY',
       );
     }
-    if (unitCostForeign < 0 || exchangeRateToYer <= 0) {
-      return AccountingResult.failure('التكلفة أو سعر الصرف غير صالح.');
+    if (!FinancialMath.isFiniteNonNegative(unitCostForeign) ||
+        !FinancialMath.isFinitePositive(exchangeRateToYer)) {
+      return AccountingResult.failure(
+        'التكلفة أو سعر الصرف غير صالح.',
+        errorCode: 'INVALID_COST_OR_FX',
+      );
     }
 
     final unitCostYer = unitCostForeign * exchangeRateToYer;
     final currentValueYer = item.quantityOnHand * item.weightedAvgCostYer;
     final addedValueYer = addedQuantity * unitCostYer;
-    final newQuantity = item.quantityOnHand + addedQuantity;
+    final newQuantity =
+        FinancialMath.roundQuantity(item.quantityOnHand + addedQuantity);
     final newAvgCostYer = newQuantity > 0
-        ? (currentValueYer + addedValueYer) / newQuantity
+        ? FinancialMath.roundMoney(
+            (currentValueYer + addedValueYer) / newQuantity,
+          )
         : 0.0;
 
     final updatedItem = item.copyWith(
@@ -411,7 +598,7 @@ class AccountingService {
       weightedAvgCostYer: newAvgCostYer,
     );
 
-    _recordAudit(
+    recordAuditEvent(
       actorId: actorId,
       actorName: actorName,
       actorRole: actorRole,
@@ -433,27 +620,35 @@ class AccountingService {
     required String actorName,
     required UserRole actorRole,
   }) {
-    if (soldQuantity <= 0) {
-      return AccountingResult.failure('الكمية المباعة يجب أن تكون أكبر من صفر.');
+    if (!FinancialMath.isFinitePositive(soldQuantity)) {
+      return AccountingResult.failure(
+        'الكمية المباعة يجب أن تكون أكبر من صفر.',
+        errorCode: 'INVALID_QUANTITY',
+      );
     }
     if (soldQuantity > item.quantityOnHand + 0.0001) {
       return AccountingResult.failure(
         'الكمية المطلوبة (${soldQuantity.toStringAsFixed(2)}) تتجاوز الرصيد المتاح (${item.quantityOnHand.toStringAsFixed(2)}).',
+        errorCode: 'INSUFFICIENT_STOCK',
       );
     }
 
-    final clampedSold =
-        soldQuantity > item.quantityOnHand ? item.quantityOnHand : soldQuantity;
-    final cogsYer = clampedSold * item.weightedAvgCostYer;
-    final remainingQty =
-        (item.quantityOnHand - clampedSold).clamp(0.0, double.infinity);
+    final clampedSold = FinancialMath.roundQuantity(
+      soldQuantity > item.quantityOnHand ? item.quantityOnHand : soldQuantity,
+    );
+    final cogsYer = FinancialMath.roundMoney(
+      clampedSold * item.weightedAvgCostYer,
+    );
+    final remainingQty = FinancialMath.roundQuantity(
+      (item.quantityOnHand - clampedSold).clamp(0.0, double.infinity),
+    );
 
     final updatedItem = item.copyWith(
       quantityOnHand: remainingQty,
       weightedAvgCostYer: remainingQty == 0 ? 0.0 : item.weightedAvgCostYer,
     );
 
-    _recordAudit(
+    recordAuditEvent(
       actorId: actorId,
       actorName: actorName,
       actorRole: actorRole,
@@ -472,25 +667,51 @@ class AccountingService {
     required double bookedRateToYer,
     required double settlementOrCurrentRateToYer,
   }) {
-    return foreignAmount * (settlementOrCurrentRateToYer - bookedRateToYer);
+    if (!foreignAmount.isFinite ||
+        !bookedRateToYer.isFinite ||
+        !settlementOrCurrentRateToYer.isFinite) {
+      return 0.0;
+    }
+    return FinancialMath.roundMoney(
+      foreignAmount * (settlementOrCurrentRateToYer - bookedRateToYer),
+    );
+  }
+
+  bool _isWithinRange(DateTime value, DateTime? start, DateTime? end) {
+    if (start != null) {
+      final startBoundary = DateTime(start.year, start.month, start.day);
+      if (value.isBefore(startBoundary)) return false;
+    }
+    if (end != null) {
+      final endBoundary =
+          DateTime(end.year, end.month, end.day, 23, 59, 59, 999);
+      if (value.isAfter(endBoundary)) return false;
+    }
+    return true;
   }
 
   FinancialSnapshot buildFinancialSnapshot({
     required List<AccountNode> accounts,
     required List<JournalEntry> entries,
+    DateTime? startDate,
+    DateTime? endDate,
   }) {
     final debitByAcc = <String, double>{};
     final creditByAcc = <String, double>{};
 
+    // تضمين الأرصدة الافتتاحية (الموجبة والسالبة) بدقة محاسبية كاملة
     for (final acc in accounts) {
-      debitByAcc[acc.id] =
-          acc.openingBalanceYer > 0 && acc.normalBalance == NormalBalance.debit
-              ? acc.openingBalanceYer
-              : 0.0;
-      creditByAcc[acc.id] =
-          acc.openingBalanceYer > 0 && acc.normalBalance == NormalBalance.credit
-              ? acc.openingBalanceYer
-              : 0.0;
+      final opening = FinancialMath.roundMoney(acc.openingBalanceYer);
+      if (opening == 0.0) {
+        debitByAcc[acc.id] = 0.0;
+        creditByAcc[acc.id] = 0.0;
+      } else if (acc.normalBalance == NormalBalance.debit) {
+        debitByAcc[acc.id] = opening > 0 ? opening : 0.0;
+        creditByAcc[acc.id] = opening < 0 ? opening.abs() : 0.0;
+      } else {
+        creditByAcc[acc.id] = opening > 0 ? opening : 0.0;
+        debitByAcc[acc.id] = opening < 0 ? opening.abs() : 0.0;
+      }
     }
 
     for (final entry in entries) {
@@ -499,12 +720,42 @@ class AccountingService {
           entry.status != EntryStatus.reversed) {
         continue;
       }
+      if (!_isWithinRange(entry.date, startDate, endDate)) {
+        continue;
+      }
       for (final line in entry.lines) {
         debitByAcc[line.accountId] =
             (debitByAcc[line.accountId] ?? 0.0) + line.debitYer;
         creditByAcc[line.accountId] =
             (creditByAcc[line.accountId] ?? 0.0) + line.creditYer;
       }
+    }
+
+    // بناء فهرس الأبناء لتجميع أرصدة الحسابات التجميعية (الأب) دون ازدواجية
+    final childrenByParent = <String, List<AccountNode>>{};
+    for (final acc in accounts) {
+      final pid = acc.parentId;
+      if (pid != null && pid.isNotEmpty) {
+        childrenByParent.putIfAbsent(pid, () => []).add(acc);
+      }
+    }
+
+    (double, double) computeTotalsForNode(
+      AccountNode node,
+      Set<String> visited,
+    ) {
+      if (!visited.add(node.id)) return (0.0, 0.0);
+      var d = debitByAcc[node.id] ?? 0.0;
+      var c = creditByAcc[node.id] ?? 0.0;
+      if (!node.allowsDirectPosting) {
+        final children = childrenByParent[node.id] ?? const <AccountNode>[];
+        for (final child in children) {
+          final (childD, childC) = computeTotalsForNode(child, visited);
+          d += childD;
+          c += childC;
+        }
+      }
+      return (FinancialMath.roundMoney(d), FinancialMath.roundMoney(c));
     }
 
     final summaries = <AccountBalanceSummary>[];
@@ -517,10 +768,10 @@ class AccountingService {
     var tbCredit = 0.0;
 
     for (final acc in accounts) {
-      final d = debitByAcc[acc.id] ?? 0.0;
-      final c = creditByAcc[acc.id] ?? 0.0;
-      final net =
-          acc.normalBalance == NormalBalance.debit ? (d - c) : (c - d);
+      final (d, c) = computeTotalsForNode(acc, <String>{});
+      final net = FinancialMath.roundMoney(
+        acc.normalBalance == NormalBalance.debit ? (d - c) : (c - d),
+      );
 
       summaries.add(
         AccountBalanceSummary(
@@ -528,6 +779,7 @@ class AccountingService {
           debitTotalYer: d,
           creditTotalYer: c,
           netBalanceYer: net,
+          isRollup: !acc.allowsDirectPosting,
         ),
       );
 
@@ -555,18 +807,22 @@ class AccountingService {
       }
     }
 
-    final netIncome = totalRevenue - totalExpenses;
+    final roundedRevenue = FinancialMath.roundMoney(totalRevenue);
+    final roundedExpenses = FinancialMath.roundMoney(totalExpenses);
+    final netIncome = FinancialMath.roundMoney(roundedRevenue - roundedExpenses);
 
     return FinancialSnapshot(
-      accountBalances: summaries,
-      totalAssetsYer: totalAssets,
-      totalLiabilitiesYer: totalLiabilities,
-      totalEquityYer: totalEquity + netIncome,
-      totalRevenueYer: totalRevenue,
-      totalExpensesYer: totalExpenses,
+      accountBalances: List.unmodifiable(summaries),
+      totalAssetsYer: FinancialMath.roundMoney(totalAssets),
+      totalLiabilitiesYer: FinancialMath.roundMoney(totalLiabilities),
+      totalEquityYer: FinancialMath.roundMoney(totalEquity + netIncome),
+      totalRevenueYer: roundedRevenue,
+      totalExpensesYer: roundedExpenses,
       netIncomeYer: netIncome,
-      trialBalanceDebitYer: tbDebit,
-      trialBalanceCreditYer: tbCredit,
+      trialBalanceDebitYer: FinancialMath.roundMoney(tbDebit),
+      trialBalanceCreditYer: FinancialMath.roundMoney(tbCredit),
+      periodStart: startDate,
+      periodEnd: endDate,
     );
   }
 }
