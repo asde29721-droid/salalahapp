@@ -115,7 +115,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         body: Column(
           children: [
             Expanded(
-              child: StreamBuilder<QuerySnapshot>>(
+              child: StreamBuilder<QuerySnapshot>(
                 stream: _chatService.messagesStream(
                   currentUserId: currentUser.uid,
                   receiverId: widget.receiverId,
@@ -149,7 +149,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     padding: const EdgeInsets.all(10),
                     itemCount: messages.length,
                     itemBuilder: (context, index) {
-                      final data = messages[index].data();
+                      final data =
+                          messages[index].data() as Map<String, dynamic>? ??
+                              const {};
                       final isMe = data['senderId'] == currentUser.uid;
                       final messageText = (data['message'] as String?) ?? '';
 
