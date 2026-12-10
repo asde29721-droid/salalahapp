@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../services/chat_service.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   final String receiverEmail;
@@ -23,6 +24,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   static const Color _sendButtonGreen = Color(0xFF25D366);
 
   final TextEditingController _msgController = TextEditingController();
+  final ChatService _chatService = ChatService();
   bool _isSending = false;
 
   @override
@@ -39,17 +41,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _msgController.clear();
 
     try {
-      await FirebaseFirestore.instance.collection('messages').add({
-        'senderId': currentUser.uid,
-        'senderEmail': currentUser.email ?? '',
-        'receiverId': widget.receiverId,
-        'message': msg,
-        'timestamp': FieldValue.serverTimestamp(),
-      });
+      await _chatService.sendTextMessage(
+        senderId: currentUser.uid,
+        senderEmail: currentUser.email ?? '',
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        message: msg,
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر إرسال الرسالة، حاول مجدداً')),
+          const SnackBar(content: Text('تعذر إرسال الرسالة، أعد المحاولة')),
         );
       }
     } finally {
@@ -59,11 +61,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  void _showComingSoonNotice(String featureName) {
+  void _showStageNotice(String featureTitle) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$featureName سيُضاف في خطوة مستقلة بعد تثبيت الرسائل النصية'),
-      ),
+      SnackBar(content: Text('$featureTitle سيُفعّل في المرحلة المقررة')),
     );
   }
 
@@ -103,25 +103,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             IconButton(
               icon: const Icon(Icons.call, color: Colors.white),
               tooltip: 'اتصال صوتي',
-              onPressed: () => _showComingSoonNotice('الاتصال الصوتي'),
+              onPressed: () => _showStageNotice('الاتصال الصوتي'),
             ),
             IconButton(
               icon: const Icon(Icons.videocam, color: Colors.white),
               tooltip: 'اتصال فيديو',
-              onPressed: () => _showComingSoonNotice('اتصال الفيديو'),
+              onPressed: () => _showStageNotice('اتصال الفيديو'),
             ),
           ],
         ),
         body: Column(
           children: [
             Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('messages')
-                    .where('senderId',
-                        whereIn: [currentUser.uid, widget.receiverId])
-                    .orderBy('timestamp', descending: true)
-                    .snapshots(),
+              child: StreamBuilder<QuerySnapshot>>(
+                stream: _chatService.messagesStream(
+                  currentUserId: currentUser.uid,
+                  receiverId: widget.receiverId,
+                ),
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return const Center(
@@ -136,21 +134,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
 
-                  final docs = snapshot.data?.docs ?? const [];
-                  final messages = docs.where((doc) {
-                    final data = doc.data() as Map<String, dynamic>?;
-                    final senderId = data?['senderId'];
-                    final receiverId = data?['receiverId'];
-                    return (senderId == currentUser.uid &&
-                            receiverId == widget.receiverId) ||
-                        (senderId == widget.receiverId &&
-                            receiverId == currentUser.uid);
-                  }).toList();
-
+                  final messages = snapshot.data?.docs ?? const [];
                   if (messages.isEmpty) {
                     return const Center(
                       child: Text(
-                        'ابدأ المحادثة بإرسال أول رسالة',
+                        'ابدأ المحادثة بإرسال رسالة',
                         style: TextStyle(color: Colors.black54),
                       ),
                     );
@@ -161,10 +149,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     padding: const EdgeInsets.all(10),
                     itemCount: messages.length,
                     itemBuilder: (context, index) {
-                      final data =
-                          messages[index].data() as Map<String, dynamic>?;
-                      final isMe = data?['senderId'] == currentUser.uid;
-                      final messageText = (data?['message'] as String?) ?? '';
+                      final data = messages[index].data();
+                      final isMe = data['senderId'] == currentUser.uid;
+                      final messageText = (data['message'] as String?) ?? '';
 
                       return Align(
                         alignment:
