@@ -43,7 +43,6 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
   void initState() {
     super.initState();
     _ratesToYer = <AppCurrency, double>{
-      AppCurrency.yer: 1.0,
       AppCurrency.sar: 1.0,
       AppCurrency.usd: 1.0,
       ...?widget.exchangeRatesToYer,
