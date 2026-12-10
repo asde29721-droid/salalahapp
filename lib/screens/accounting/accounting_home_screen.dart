@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:salalahapp/models/accounting_models.dart';
-import 'package:salalahapp/services/accounting_service.dart';
-import 'package:salalahapp/services/firestore_accounting_service.dart';
 import 'package:salalahapp/screens/accounting/accounts_reports_screen.dart';
 import 'package:salalahapp/screens/accounting/inventory_screen.dart';
 import 'package:salalahapp/screens/accounting/journal_voucher_screen.dart';
+import 'package:salalahapp/services/accounting_service.dart';
+import 'package:salalahapp/services/firestore_accounting_service.dart';
 
 class AccountingHomeScreen extends StatefulWidget {
   final String companyId;
@@ -18,6 +19,7 @@ class AccountingHomeScreen extends StatefulWidget {
   final UserRole currentRole;
   final String actorName;
   final String actorId;
+  final VoidCallback? onOpenChat;
 
   const AccountingHomeScreen({
     super.key,
@@ -31,6 +33,7 @@ class AccountingHomeScreen extends StatefulWidget {
     this.currentRole = UserRole.owner,
     this.actorName = 'أبو سالم',
     this.actorId = 'owner-user',
+    this.onOpenChat,
   });
 
   @override
@@ -38,12 +41,9 @@ class AccountingHomeScreen extends StatefulWidget {
 }
 
 class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
-  // الترتيب المعتمد للعملات الرئيسية: 1. الريال اليمني، 2. الريال السعودي، 3. الدولار الأمريكي
-  static const List<AppCurrency> _primaryCurrencies = [
-    AppCurrency.yer,
-    AppCurrency.sar,
-    AppCurrency.usd,
-  ];
+  static const Color _bgDark = Color(0xFF0A0A0C);
+  static const Color _cardDark = Color(0xFF141419);
+  static const Color _gold = Color(0xFFD4AF37);
 
   late final FirestoreAccountingService _firestoreService =
       widget.firestoreService ??
@@ -57,9 +57,13 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
   late Map<AppCurrency, double> _exchangeRatesToYer;
   AppCurrency _selectedCurrency = AppCurrency.yer;
 
+  /// بوابة الشات مغلقة افتراضياً لحفظ البطارية والذاكرة أثناء العمل المحاسبي
+  bool _isChatGateEnabled = false;
+
   StreamSubscription<List<AccountNode>>? _accountsSub;
   StreamSubscription<List<JournalEntry>>? _entriesSub;
   StreamSubscription<List<InventoryItem>>? _inventorySub;
+  StreamSubscription<CurrencyRateMap>? _ratesSub;
 
   @override
   void initState() {
@@ -71,8 +75,8 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     _exchangeRatesToYer = <AppCurrency, double>{
       AppCurrency.sar: 1.0,
       AppCurrency.usd: 1.0,
-      AppCurrency.aed: 1.0,
       AppCurrency.eur: 1.0,
+      AppCurrency.aed: 1.0,
       ...?widget.initialExchangeRatesToYer,
       AppCurrency.yer: 1.0,
     };
@@ -97,6 +101,17 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
         setState(() => _inventoryItems = list);
       }
     });
+
+    _ratesSub = _firestoreService
+        .watchExchangeRates(
+          widget.companyId,
+          fallbackRates: _exchangeRatesToYer,
+        )
+        .listen((rates) {
+      if (mounted) {
+        setState(() => _exchangeRatesToYer = rates);
+      }
+    });
   }
 
   @override
@@ -104,6 +119,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     _accountsSub?.cancel();
     _entriesSub?.cancel();
     _inventorySub?.cancel();
+    _ratesSub?.cancel();
     super.dispose();
   }
 
@@ -125,9 +141,32 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
       );
 
   int get _postedEntriesCount => _entries
-      .where((e) =>
-          e.status == EntryStatus.posted || e.status == EntryStatus.locked)
+      .where(
+        (e) => e.status == EntryStatus.posted || e.status == EntryStatus.locked,
+      )
       .length;
+
+  void _handleOpenChat() {
+    if (!_isChatGateEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'بوابة الشات مغلقة حالياً لتوفير البطارية. فعّل المفتاح أولاً للدخول.',
+            style: GoogleFonts.cairo(color: Colors.white, fontSize: 12),
+          ),
+          backgroundColor: const Color(0xFF22222A),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    if (widget.onOpenChat != null) {
+      widget.onOpenChat!();
+    } else {
+      Navigator.of(context).pushNamed('/chat');
+    }
+  }
 
   Future<void> _editQuickFxRatesDialog() async {
     final sarCtrl = TextEditingController(
@@ -136,6 +175,9 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     final usdCtrl = TextEditingController(
       text: (_exchangeRatesToYer[AppCurrency.usd] ?? 1.0).toStringAsFixed(2),
     );
+    final eurCtrl = TextEditingController(
+      text: (_exchangeRatesToYer[AppCurrency.eur] ?? 1.0).toStringAsFixed(2),
+    );
 
     try {
       await showDialog<void>(
@@ -143,62 +185,73 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
         builder: (ctx) => Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
-            backgroundColor: const Color(0xFF151E28),
-            title: const Text(
-              'أسعار الصرف مقابل الريال اليمني',
-              style: TextStyle(color: Colors.white, fontSize: 15),
+            backgroundColor: _cardDark,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(
+                color: Color.fromRGBO(212, 175, 55, 0.35),
+              ),
             ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: sarCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'سعر الريال السعودي (SAR) بالريال اليمني',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: usdCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'سعر الدولار الأمريكي (USD) بالريال اليمني',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                ),
-              ],
+            title: Text(
+              'أسعار الصرف مقابل الريال اليمني',
+              style: GoogleFonts.cairo(
+                color: _gold,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _fxField(sarCtrl, 'الريال السعودي (SAR) بالريال اليمني'),
+                  const SizedBox(height: 10),
+                  _fxField(usdCtrl, 'الدولار الأمريكي (USD) بالريال اليمني'),
+                  const SizedBox(height: 10),
+                  _fxField(eurCtrl, 'اليورو (EUR) بالريال اليمني'),
+                ],
+              ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('إلغاء'),
+                child: Text(
+                  'إلغاء',
+                  style: GoogleFonts.cairo(color: Colors.white60),
+                ),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFC89D3C),
-                  foregroundColor: const Color(0xFF0E141B),
+                  backgroundColor: _gold,
+                  foregroundColor: Colors.black,
                 ),
-                onPressed: () {
+                onPressed: () async {
                   final sar = double.tryParse(sarCtrl.text.trim());
                   final usd = double.tryParse(usdCtrl.text.trim());
-                  setState(() {
-                    _exchangeRatesToYer[AppCurrency.yer] = 1.0;
-                    if (sar != null && sar > 0) {
-                      _exchangeRatesToYer[AppCurrency.sar] = sar;
-                    }
-                    if (usd != null && usd > 0) {
-                      _exchangeRatesToYer[AppCurrency.usd] = usd;
-                    }
-                  });
+                  final eur = double.tryParse(eurCtrl.text.trim());
+
+                  final updated =
+                      Map<AppCurrency, double>.from(_exchangeRatesToYer);
+                  updated[AppCurrency.yer] = 1.0;
+                  if (sar != null && sar > 0) updated[AppCurrency.sar] = sar;
+                  if (usd != null && usd > 0) updated[AppCurrency.usd] = usd;
+                  if (eur != null && eur > 0) updated[AppCurrency.eur] = eur;
+
+                  setState(() => _exchangeRatesToYer = updated);
                   Navigator.of(ctx).pop();
+
+                  await _firestoreService.saveExchangeRates(
+                    companyId: widget.companyId,
+                    ratesToYer: updated,
+                    actorId: widget.actorId,
+                    actorName: widget.actorName,
+                    actorRole: widget.currentRole,
+                  );
                 },
-                child: const Text('حفظ الأسعار'),
+                child: Text(
+                  'حفظ الأسعار',
+                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
@@ -207,12 +260,33 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     } finally {
       sarCtrl.dispose();
       usdCtrl.dispose();
+      eurCtrl.dispose();
     }
+  }
+
+  Widget _fxField(TextEditingController controller, String label) {
+    return TextField(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      style: GoogleFonts.cairo(color: Colors.white),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: GoogleFonts.cairo(color: Colors.white70, fontSize: 12),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Colors.white12),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: _gold),
+        ),
+      ),
+    );
   }
 
   void _openJournals() {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => JournalVoucherScreen(
           accountingService: _accountingService,
           firestoreService: _firestoreService,
@@ -229,7 +303,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
 
   void _openInventory() {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => InventoryScreen(
           accountingService: _accountingService,
           firestoreService: _firestoreService,
@@ -248,7 +322,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
 
   void _openReports() {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => FinancialReportsScreen(
           companyName: widget.companyName,
           accounts: _accounts,
@@ -271,23 +345,24 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF0E141B),
+        backgroundColor: _bgDark,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF151E28),
+          backgroundColor: _cardDark,
           foregroundColor: Colors.white,
+          elevation: 0,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 widget.companyName,
-                style: const TextStyle(
+                style: GoogleFonts.cairo(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const Text(
+              Text(
                 'النظام المحاسبي الدولي المتكامل (IFRS / IAS)',
-                style: TextStyle(fontSize: 11.5, color: Color(0xFFE5BE63)),
+                style: GoogleFonts.cairo(fontSize: 11, color: _gold),
               ),
             ],
           ),
@@ -295,16 +370,15 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
             IconButton(
               onPressed: _editQuickFxRatesDialog,
               tooltip: 'تعديل أسعار الصرف',
-              icon: const Icon(
-                Icons.currency_exchange,
-                color: Color(0xFFE5BE63),
-              ),
+              icon: const Icon(Icons.currency_exchange, color: _gold),
             ),
           ],
         ),
         body: ListView(
           padding: const EdgeInsets.all(14),
           children: [
+            _buildChatGateBanner(),
+            const SizedBox(height: 10),
             _buildQuickCurrencySwitcher(),
             const SizedBox(height: 10),
             _buildGovernanceBanner(
@@ -314,9 +388,9 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
             const SizedBox(height: 12),
             _buildKpiGrid(snapshot),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               'الوحدات المحاسبية والرقابية',
-              style: TextStyle(
+              style: GoogleFonts.cairo(
                 color: Colors.white,
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
@@ -329,7 +403,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
                   'ترحيل القيود المزدوجة، القيود العكسية، إقفال الفترات، وسجل التدقيق',
               badge: '$_postedEntriesCount قيد معتمد',
               icon: Icons.receipt_long_outlined,
-              accent: const Color(0xFFE5BE63),
+              accent: _gold,
               onTap: _openJournals,
             ),
             _buildModuleCard(
@@ -356,21 +430,93 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     );
   }
 
+  /// بطاقة بوابة الشات الذكية (إغلاق تام لمحرك الدردشة أثناء المحاسبة)
+  Widget _buildChatGateBanner() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: _cardDark,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: _isChatGateEnabled
+              ? const Color.fromRGBO(212, 175, 55, 0.55)
+              : Colors.white12,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            _isChatGateEnabled
+                ? Icons.chat_bubble_outline_rounded
+                : Icons.battery_saver_rounded,
+            color: _isChatGateEnabled ? _gold : const Color(0xFF4ADE80),
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _isChatGateEnabled
+                      ? 'بوابة الشات: مفتوحة'
+                      : 'بوابة الشات: مغلقة (توفير البطارية)',
+                  style: GoogleFonts.cairo(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  _isChatGateEnabled
+                      ? 'يمكنك الدخول إلى صلالة شات الآن'
+                      : 'محرك الدردشة مجمّد تماماً لأعلى سرعة وخفة',
+                  style: GoogleFonts.cairo(color: Colors.white54, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          if (_isChatGateEnabled)
+            TextButton(
+              onPressed: _handleOpenChat,
+              style: TextButton.styleFrom(
+                backgroundColor: const Color.fromRGBO(212, 175, 55, 0.16),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              child: Text(
+                'دخول',
+                style: GoogleFonts.cairo(
+                  color: _gold,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          Switch(
+            value: _isChatGateEnabled,
+            activeColor: _gold,
+            onChanged: (val) => setState(() => _isChatGateEnabled = val),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildQuickCurrencySwitcher() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
+        color: _cardDark,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.white12),
       ),
       child: Row(
         children: [
-          const Text(
+          Text(
             'عملة العرض:',
-            style: TextStyle(
+            style: GoogleFonts.cairo(
               color: Colors.white70,
-              fontSize: 12.5,
+              fontSize: 12,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -379,21 +525,19 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: _primaryCurrencies.map((currency) {
+                children: AppCurrency.primaryCurrencies.map((currency) {
                   final selected = _selectedCurrency == currency;
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: ChoiceChip(
                       selected: selected,
                       label: Text('${currency.arabicName} (${currency.code})'),
-                      selectedColor: const Color(0xFFC89D3C),
-                      backgroundColor: const Color(0xFF101720),
-                      labelStyle: TextStyle(
-                        color: selected
-                            ? const Color(0xFF0E141B)
-                            : Colors.white,
+                      selectedColor: _gold,
+                      backgroundColor: _bgDark,
+                      labelStyle: GoogleFonts.cairo(
+                        color: selected ? Colors.black : Colors.white,
                         fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                        fontSize: 11.5,
                       ),
                       onSelected: (_) {
                         setState(() => _selectedCurrency = currency);
@@ -416,12 +560,12 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
+        color: _cardDark,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isBalanced
-              ? const Color(0xFF4ADE80).withOpacity(0.45)
-              : const Color(0xFFF87171).withOpacity(0.6),
+              ? const Color.fromRGBO(74, 222, 128, 0.45)
+              : const Color.fromRGBO(248, 113, 113, 0.6),
         ),
       ),
       child: Row(
@@ -440,7 +584,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
               isBalanced
                   ? 'الميزان متوازن والدفاتر منضبطة • حالة الفترة الحالية: ${isPeriodLocked ? "مقفلة" : "مفتوحة"}.'
                   : 'تنبيه: يوجد فرق في ميزان المراجعة يتطلب مراجعة القيود • الفترة: ${isPeriodLocked ? "مقفلة" : "مفتوحة"}.',
-              style: const TextStyle(color: Colors.white, fontSize: 12.5),
+              style: GoogleFonts.cairo(color: Colors.white, fontSize: 12),
             ),
           ),
         ],
@@ -470,7 +614,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
         _kpiTile(
           title: 'حقوق الملكية',
           value: _formatAmount(snapshot.totalEquityYer),
-          color: const Color(0xFFE5BE63),
+          color: _gold,
         ),
         _kpiTile(
           title: 'صافي الدخل',
@@ -491,7 +635,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
+        color: _cardDark,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.white12),
       ),
@@ -501,7 +645,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
         children: [
           Text(
             title,
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
+            style: GoogleFonts.cairo(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 6),
           FittedBox(
@@ -509,7 +653,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
             alignment: AlignmentDirectional.centerStart,
             child: Text(
               value,
-              style: TextStyle(
+              style: GoogleFonts.cairo(
                 color: color,
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
@@ -532,7 +676,7 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
+        color: _cardDark,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.white12),
       ),
@@ -540,27 +684,27 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
         onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         leading: CircleAvatar(
-          backgroundColor: accent.withOpacity(0.16),
+          backgroundColor: accent.withAlpha(38),
           child: Icon(icon, color: accent),
         ),
         title: Text(
           title,
-          style: const TextStyle(
+          style: GoogleFonts.cairo(
             color: Colors.white,
             fontWeight: FontWeight.bold,
-            fontSize: 14,
+            fontSize: 13.5,
           ),
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text(
             subtitle,
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
+            style: GoogleFonts.cairo(color: Colors.white70, fontSize: 11.5),
           ),
         ),
         trailing: Text(
           badge,
-          style: TextStyle(
+          style: GoogleFonts.cairo(
             color: accent,
             fontWeight: FontWeight.bold,
             fontSize: 12,
