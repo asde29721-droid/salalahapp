@@ -115,7 +115,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         body: Column(
           children: [
             Expanded(
-              child: StreamBuilder<QuerySnapshot>>(
+              child: StreamBuilder<QuerySnapshot>(
                 stream: FirebaseFirestore.instance
                     .collection('messages')
                     .where('senderId',
@@ -138,9 +138,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
                   final docs = snapshot.data?.docs ?? const [];
                   final messages = docs.where((doc) {
-                    final data = doc.data();
-                    final senderId = data['senderId'];
-                    final receiverId = data['receiverId'];
+                    final data = doc.data() as Map<String, dynamic>?;
+                    final senderId = data?['senderId'];
+                    final receiverId = data?['receiverId'];
                     return (senderId == currentUser.uid &&
                             receiverId == widget.receiverId) ||
                         (senderId == widget.receiverId &&
@@ -161,9 +161,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     padding: const EdgeInsets.all(10),
                     itemCount: messages.length,
                     itemBuilder: (context, index) {
-                      final data = messages[index].data();
-                      final isMe = data['senderId'] == currentUser.uid;
-                      final messageText = (data['message'] as String?) ?? '';
+                      final data =
+                          messages[index].data() as Map<String, dynamic>?;
+                      final isMe = data?['senderId'] == currentUser.uid;
+                      final messageText = (data?['message'] as String?) ?? '';
 
                       return Align(
                         alignment:
