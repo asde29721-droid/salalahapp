@@ -1,7 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../models/message_model.dart';
 import '../../services/chat_service.dart';
+import '../../widgets/chat/message_bubble.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   final String receiverEmail;
@@ -20,7 +21,6 @@ class ChatRoomScreen extends StatefulWidget {
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
   static const Color _primaryTeal = Color(0xFF075E54);
   static const Color _chatBackground = Color(0xFFECE5DD);
-  static const Color _myBubbleGreen = Color(0xFFDCF8C6);
   static const Color _sendButtonGreen = Color(0xFF25D366);
 
   final TextEditingController _msgController = TextEditingController();
@@ -115,7 +115,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         body: Column(
           children: [
             Expanded(
-              child: StreamBuilder<QuerySnapshot>(
+              child: StreamBuilder<List<MessageModel>>(
                 stream: _chatService.messagesStream(
                   currentUserId: currentUser.uid,
                   receiverId: widget.receiverId,
@@ -134,7 +134,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
 
-                  final messages = snapshot.data?.docs ?? const [];
+                  final messages = snapshot.data ?? const <MessageModel>[];
                   if (messages.isEmpty) {
                     return const Center(
                       child: Text(
@@ -149,33 +149,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     padding: const EdgeInsets.all(10),
                     itemCount: messages.length,
                     itemBuilder: (context, index) {
-                      final data =
-                          messages[index].data() as Map<String, dynamic>? ??
-                              const {};
-                      final isMe = data['senderId'] == currentUser.uid;
-                      final messageText = (data['message'] as String?) ?? '';
-
-                      return Align(
-                        alignment:
-                            isMe ? Alignment.centerRight : Alignment.centerLeft,
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isMe ? _myBubbleGreen : Colors.white,
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: Text(
-                            messageText,
-                            style: const TextStyle(
-                              color: Colors.black,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ),
+                      final message = messages[index];
+                      final isMe = message.senderId == currentUser.uid;
+                      return MessageBubble(
+                        message: message,
+                        isMe: isMe,
                       );
                     },
                   );
