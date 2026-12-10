@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // =========================================================================
-    // دوال التحقق الأمني الأساسية (OWASP MASVS & Multi-Tenant Isolation)
+    // دوال التحقق الأمني الأساسية (OWASP MASVS & Strict Multi-Tenant Isolation)
     // =========================================================================
 
     function isSignedIn() {
@@ -12,15 +12,6 @@ service cloud.firestore {
 
     function isSelf(userId) {
       return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function userDocExists() {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-    }
-
-    function userData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
     function memberDocExists(companyId) {
@@ -32,22 +23,25 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid)).data;
     }
 
-    // التحقق من عضوية المستخدم في الشركة (عزل تام بين الشركات)
+    // عزل تام بين الشركات: العضوية تُثبت حصراً عبر سجل أعضاء الشركة أو ملكيتها المباشرة
     function isCompanyMember(companyId) {
       return isSignedIn() && (
         companyId == request.auth.uid
         || memberDocExists(companyId)
-        || (userDocExists() && userData().companyId == companyId)
       );
     }
 
-    // التحقق من صلاحية المالك (RBAC) للعمليات المالية الحساسة
+    // صلاحية المالك (RBAC) للعمليات المالية الحساسة
     function isCompanyOwner(companyId) {
       return isSignedIn() && (
         companyId == request.auth.uid
         || (memberDocExists(companyId) && memberData(companyId).role == 'owner')
-        || (userDocExists() && userData().companyId == companyId && userData().role == 'owner')
       );
+    }
+
+    // التحقق من العملات الأربعة المعتمدة فقط
+    function isValidCurrency(currency) {
+      return currency in ['YER', 'SAR', 'USD', 'EUR'];
     }
 
     // التحقق من عضوية غرفة الدردشة
@@ -56,15 +50,19 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 1. ملفات المستخدمين (منع تصعيد الصلاحيات)
+    // 1. ملفات المستخدمين (منع تصعيد الصلاحيات وانتحال الشركات)
     // =========================================================================
     match /users/{userId} {
       allow read: if isSignedIn();
+
       allow create: if isSelf(userId)
-        && (!('role' in request.resource.data) || request.resource.data.role in ['owner', 'employee']);
+        && (!('role' in request.resource.data) || request.resource.data.role == 'owner')
+        && (!('companyId' in request.resource.data) || request.resource.data.companyId == userId);
+
       allow update: if isSelf(userId)
-        && (!('role' in resource.data) || request.resource.data.role == resource.data.role)
-        && (!('companyId' in resource.data) || request.resource.data.companyId == resource.data.companyId);
+        && request.resource.data.get('role', null) == resource.data.get('role', null)
+        && request.resource.data.get('companyId', null) == resource.data.get('companyId', null);
+
       allow delete: if false;
     }
 
@@ -96,18 +94,26 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // القيود اليومية (صرامة القيد المزدوج ومنع التلاعب بالقيود المرحّلة)
+      // القيود اليومية (صرامة القيد المزدوج والعملات الأربعة ومنع التلاعب)
       match /journal_entries/{entryId} {
         allow read: if isCompanyMember(companyId);
 
         allow create: if isCompanyMember(companyId)
           && request.resource.data.status in ['draft', 'posted']
           && request.resource.data.lines is list
-          && request.resource.data.lines.size() >= 2;
+          && request.resource.data.lines.size() >= 2
+          && (!('currency' in request.resource.data) || isValidCurrency(request.resource.data.currency));
 
         allow update: if (
-          // تعديل المسودات مسموح للأعضاء
-          (isCompanyMember(companyId) && resource.data.status == 'draft')
+          // تعديل المسودات مسموح للأعضاء مع التحقق من صحة الحالة والعملة
+          (
+            isCompanyMember(companyId)
+            && resource.data.status == 'draft'
+            && request.resource.data.status in ['draft', 'posted']
+            && request.resource.data.lines is list
+            && request.resource.data.lines.size() >= 2
+            && (!('currency' in request.resource.data) || isValidCurrency(request.resource.data.currency))
+          )
           ||
           // القيد المرحّل لا يُعدّل أبداً إلا لتحويله إلى (reversed) بواسطة المالك دون لمس السطور أو التاريخ
           (
