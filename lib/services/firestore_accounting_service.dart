@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:salalahapp/core/financial_core.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 import 'package:salalahapp/services/accounting_service.dart';
 
@@ -59,7 +60,7 @@ class FirestoreAccountingService {
     await _companyCols(companyId).doc('settings').set(
       {
         'companyId': companyId,
-        'updatedAt': DateTime.now().toIso8601String(),
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
       },
       SetOptions(merge: true),
     );
@@ -104,6 +105,103 @@ class FirestoreAccountingService {
         );
   }
 
+  Stream<Set<String>> watchLockedPeriods(String companyId) {
+    return _periodsCol(companyId).snapshots().map(
+          (snap) => snap.docs
+              .map((d) => (d.data()['periodKey'] ?? d.id).toString())
+              .where((k) => k.isNotEmpty)
+              .toSet(),
+        );
+  }
+
+  /// مراقبة أسعار الصرف الرسمية للشركة مقابل الريال اليمني (IAS 21)
+  Stream> watchExchangeRates(
+    String companyId, {
+    required Map<AppCurrency, double> fallbackRates,
+  }) {
+    return _companyCols(companyId).doc('exchange_rates').snapshots().map((doc) {
+      final result = Map<AppCurrency, double>.from(fallbackRates);
+      result[AppCurrency.yer] = 1.0;
+
+      final data = doc.data();
+      final rawRates = data?['ratesToYer'];
+      if (rawRates is Map) {
+        for (final currency in AppCurrency.values) {
+          if (currency == AppCurrency.yer) continue;
+          final rawVal = rawRates[currency.code];
+          if (rawVal is num && rawVal.isFinite && rawVal > 0) {
+            result[currency] = FinancialMath.roundRate(rawVal.toDouble());
+          }
+        }
+      }
+      return result;
+    });
+  }
+
+  /// حفظ أسعار الصرف الرسمية وتوثيق التعديل في سلسلة التدقيق
+  Future<AccountingResult>> saveExchangeRates({
+    required String companyId,
+    required Map<AppCurrency, double> ratesToYer,
+    required String actorId,
+    required String actorName,
+    required UserRole actorRole,
+  }) async {
+    if (actorRole != UserRole.owner) {
+      return AccountingResult.failure(
+        'تحديث أسعار الصرف الرسمية متاح لمالك النظام فقط.',
+        errorCode: 'UNAUTHORIZED_OWNER_ONLY',
+      );
+    }
+
+    try {
+      final sanitized = <AppCurrency, double>{AppCurrency.yer: 1.0};
+      final serialized = <String, double>{AppCurrency.yer.code: 1.0};
+
+      for (final entry in ratesToYer.entries) {
+        if (entry.key == AppCurrency.yer) continue;
+        if (!FinancialMath.isFinitePositive(entry.value)) {
+          return AccountingResult.failure(
+            'سعر الصرف للعملة (${entry.key.code}) يجب أن يكون أكبر من صفر.',
+            errorCode: 'INVALID_FX_RATE',
+          );
+        }
+        final rounded = FinancialMath.roundRate(entry.value);
+        sanitized[entry.key] = rounded;
+        serialized[entry.key.code] = rounded;
+      }
+
+      await syncControlState(companyId);
+
+      final auditLog = _engine.recordAuditEvent(
+        actorId: actorId,
+        actorName: actorName,
+        actorRole: actorRole,
+        action: 'UPDATE_EXCHANGE_RATES',
+        entityType: 'EXCHANGE_RATES',
+        entityId: 'exchange_rates',
+        details: 'تحديث أسعار الصرف الرسمية مقابل الريال اليمني: $serialized',
+      );
+
+      final batch = _firestore.batch();
+      batch.set(
+        _companyCols(companyId).doc('exchange_rates'),
+        {
+          'ratesToYer': serialized,
+          'updatedBy': actorName,
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        },
+        SetOptions(merge: true),
+      );
+      batch.set(_auditCol(companyId).doc(auditLog.id), auditLog.toMap());
+      await batch.commit();
+
+      return AccountingResult.success(sanitized);
+    } catch (e) {
+      return AccountingResult.failure('تعذر حفظ أسعار الصرف: $e');
+    }
+  }
+
+  /// مزامنة أحدث حالة للفترات المقفلة وسلسلة التدقيق (آخر 500 سجل بالترتيب الزمني)
   Future<void> syncControlState(String companyId) async {
     final periodsSnap = await _periodsCol(companyId).get();
     final lockedSet = periodsSnap.docs
@@ -112,28 +210,65 @@ class FirestoreAccountingService {
         .toSet();
 
     final auditSnap = await _auditCol(companyId)
-        .orderBy('timestamp', descending: false)
+        .orderBy('timestamp', descending: true)
         .limit(500)
         .get();
     final logs = auditSnap.docs
         .map((d) => AuditLogRecord.fromMap(d.data(), docId: d.id))
+        .toList()
+        .reversed
         .toList();
 
     _engine.hydrateState(lockedPeriods: lockedSet, auditLogs: logs);
   }
 
+  /// التحقق الشامل من سلامة سلسلة التدقيق السحابية بالكامل
+  Future<AuditChainVerificationResult> verifyCloudAuditChain(
+    String companyId,
+  ) async {
+    final auditSnap = await _auditCol(companyId)
+        .orderBy('timestamp', descending: false)
+        .get();
+    final logs = auditSnap.docs
+        .map((d) => AuditLogRecord.fromMap(d.data(), docId: d.id))
+        .toList();
+    return _engine.verifyAuditChain(logs: logs);
+  }
+
   Future<AccountingResult<bool>> saveAccount(
     String companyId,
-    AccountNode account,
-  ) async {
+    AccountNode account, {
+    String actorId = 'system',
+    String actorName = 'النظام',
+    UserRole actorRole = UserRole.owner,
+  }) async {
     try {
-      final docId = account.id.isNotEmpty
-          ? account.id
+      await syncControlState(companyId);
+      final docId = account.id.trim().isNotEmpty
+          ? account.id.trim()
           : _accountsCol(companyId).doc().id;
       final cleanAccount = account.copyWith(id: docId);
-      await _accountsCol(companyId)
-          .doc(docId)
-          .set(cleanAccount.toMap(), SetOptions(merge: true));
+
+      final auditLog = _engine.recordAuditEvent(
+        actorId: actorId,
+        actorName: actorName,
+        actorRole: actorRole,
+        action: 'SAVE_ACCOUNT',
+        entityType: 'ACCOUNT',
+        entityId: docId,
+        details:
+            'حفظ/تحديث الحساب (${cleanAccount.code} - ${cleanAccount.name}) برصيد افتتاحي ${cleanAccount.openingBalanceYer.toStringAsFixed(2)} ر.ي.',
+      );
+
+      final batch = _firestore.batch();
+      batch.set(
+        _accountsCol(companyId).doc(docId),
+        cleanAccount.toMap(),
+        SetOptions(merge: true),
+      );
+      batch.set(_auditCol(companyId).doc(auditLog.id), auditLog.toMap());
+      await batch.commit();
+
       return AccountingResult.success(true);
     } catch (e) {
       return AccountingResult.failure('تعذر حفظ الحساب في السحابة: $e');
@@ -150,34 +285,50 @@ class FirestoreAccountingService {
   }) async {
     try {
       await syncControlState(companyId);
-      final res = _engine.lockPeriod(
-        year: year,
-        month: month,
-        actorId: actorId,
-        actorName: actorName,
-        actorRole: actorRole,
-      );
-      if (!res.isSuccess || res.data == null) {
-        return res;
-      }
+      final initialLocked = Set<String>.from(_engine.lockedPeriods);
+      final initialLogs = List<AuditLogRecord>.from(_engine.auditLogs);
+      final periodKey = '$year-${month.toString().padLeft(2, '0')}';
 
-      final periodKey = res.data!;
-      final batch = _firestore.batch();
-      batch.set(_periodsCol(companyId).doc(periodKey), {
-        'periodKey': periodKey,
-        'year': year,
-        'month': month,
-        'lockedBy': actorName,
-        'lockedAt': DateTime.now().toIso8601String(),
+      return await _firestore.runTransaction((tx) async {
+        final periodRef = _periodsCol(companyId).doc(periodKey);
+        final periodSnap = await tx.get(periodRef);
+        if (periodSnap.exists) {
+          return AccountingResult.failure(
+            'الفترة المالية $periodKey مقفلة مسبقاً.',
+            errorCode: 'PERIOD_ALREADY_LOCKED',
+          );
+        }
+
+        _engine.hydrateState(
+          lockedPeriods: initialLocked,
+          auditLogs: initialLogs,
+        );
+
+        final res = _engine.lockPeriod(
+          year: year,
+          month: month,
+          actorId: actorId,
+          actorName: actorName,
+          actorRole: actorRole,
+        );
+        if (!res.isSuccess || res.data == null) {
+          return res;
+        }
+
+        tx.set(periodRef, {
+          'periodKey': periodKey,
+          'year': year,
+          'month': month,
+          'lockedBy': actorName,
+          'lockedAt': DateTime.now().toUtc().toIso8601String(),
+        });
+
+        for (final log in _engine.auditLogs.sublist(initialLogs.length)) {
+          tx.set(_auditCol(companyId).doc(log.id), log.toMap());
+        }
+
+        return AccountingResult.success(periodKey);
       });
-
-      if (_engine.auditLogs.isNotEmpty) {
-        final latestLog = _engine.auditLogs.last;
-        batch.set(_auditCol(companyId).doc(latestLog.id), latestLog.toMap());
-      }
-
-      await batch.commit();
-      return AccountingResult.success(periodKey);
     } catch (e) {
       return AccountingResult.failure('تعذر إقفال الفترة المالية: $e');
     }
@@ -193,32 +344,68 @@ class FirestoreAccountingService {
   }) async {
     try {
       await syncControlState(companyId);
-      final res = _engine.postJournalEntry(
-        entry: entry,
-        accountsById: accountsById,
-        actorId: actorId,
-        actorName: actorName,
-        actorRole: actorRole,
-      );
-      if (!res.isSuccess || res.data == null) {
-        return res;
-      }
+      final initialLocked = Set<String>.from(_engine.lockedPeriods);
+      final initialLogs = List<AuditLogRecord>.from(_engine.auditLogs);
 
-      final posted = res.data!;
-      final docId =
-          posted.id.isNotEmpty ? posted.id : _entriesCol(companyId).doc().id;
-      final finalEntry = posted.copyWith(id: docId);
+      final docId = entry.id.trim().isNotEmpty
+          ? entry.id.trim()
+          : _entriesCol(companyId).doc().id;
+      final preparedEntry = entry.copyWith(id: docId);
+      final periodKey = _engine.formatPeriodKey(preparedEntry.date);
 
-      final batch = _firestore.batch();
-      batch.set(_entriesCol(companyId).doc(docId), finalEntry.toMap());
+      return await _firestore.runTransaction((tx) async {
+        final entryRef = _entriesCol(companyId).doc(docId);
+        final periodRef = _periodsCol(companyId).doc(periodKey);
 
-      if (_engine.auditLogs.isNotEmpty) {
-        final latestLog = _engine.auditLogs.last;
-        batch.set(_auditCol(companyId).doc(latestLog.id), latestLog.toMap());
-      }
+        final entrySnap = await tx.get(entryRef);
+        final periodSnap = await tx.get(periodRef);
 
-      await batch.commit();
-      return AccountingResult.success(finalEntry);
+        if (periodSnap.exists) {
+          return AccountingResult.failure(
+            'لا يمكن ترحيل القيد؛ الفترة المالية ($periodKey) مقفلة.',
+            errorCode: 'PERIOD_LOCKED',
+          );
+        }
+
+        final existingData = entrySnap.data();
+        if (entrySnap.exists && existingData != null) {
+          final existing =
+              JournalEntry.fromMap(existingData, docId: entrySnap.id);
+          if (existing.status == EntryStatus.posted ||
+              existing.status == EntryStatus.locked ||
+              existing.status == EntryStatus.reversed) {
+            return AccountingResult.failure(
+              'هذا القيد مرحّل أو مقفل أو معكوس مسبقاً في السحابة.',
+              errorCode: 'ENTRY_ALREADY_FINALIZED',
+            );
+          }
+        }
+
+        _engine.hydrateState(
+          lockedPeriods: initialLocked,
+          auditLogs: initialLogs,
+        );
+
+        final res = _engine.postJournalEntry(
+          entry: preparedEntry,
+          accountsById: accountsById,
+          actorId: actorId,
+          actorName: actorName,
+          actorRole: actorRole,
+        );
+        if (!res.isSuccess || res.data == null) {
+          return res;
+        }
+
+        final posted = res.data!;
+        tx.set(entryRef, posted.toMap());
+
+        for (final log in _engine.auditLogs.sublist(initialLogs.length)) {
+          tx.set(_auditCol(companyId).doc(log.id), log.toMap());
+        }
+
+        return AccountingResult.success(posted);
+      });
     } catch (e) {
       return AccountingResult.failure('تعذر ترحيل القيد وحفظه: $e');
     }
@@ -236,38 +423,69 @@ class FirestoreAccountingService {
   }) async {
     try {
       await syncControlState(companyId);
-      final res = _engine.createReversalEntry(
-        originalEntry: originalEntry,
-        reversalDate: reversalDate,
-        reversalReference: reversalReference,
-        accountsById: accountsById,
-        actorId: actorId,
-        actorName: actorName,
-        actorRole: actorRole,
-      );
-      if (!res.isSuccess || res.data == null) {
-        return AccountingResult.failure(
-          res.errorMessage ?? 'تعذر إنشاء القيد العكسي.',
+      final initialLocked = Set<String>.from(_engine.lockedPeriods);
+      final initialLogs = List<AuditLogRecord>.from(_engine.auditLogs);
+      final revPeriodKey = _engine.formatPeriodKey(reversalDate);
+
+      return await _firestore.runTransaction((tx) async {
+        final origRef = _entriesCol(companyId).doc(originalEntry.id);
+        final revPeriodRef = _periodsCol(companyId).doc(revPeriodKey);
+
+        final origSnap = await tx.get(origRef);
+        final revPeriodSnap = await tx.get(revPeriodRef);
+
+        if (revPeriodSnap.exists) {
+          return AccountingResult.failure(
+            'لا يمكن تسجيل القيد العكسي في فترة مالية مقفلة ($revPeriodKey).',
+            errorCode: 'PERIOD_LOCKED',
+          );
+        }
+
+        final origData = origSnap.data();
+        if (!origSnap.exists || origData == null) {
+          return AccountingResult.failure(
+            'القيد الأصلي غير موجود في قاعدة البيانات.',
+            errorCode: 'ENTRY_NOT_FOUND',
+          );
+        }
+
+        final latestOriginal =
+            JournalEntry.fromMap(origData, docId: origSnap.id);
+
+        _engine.hydrateState(
+          lockedPeriods: initialLocked,
+          auditLogs: initialLogs,
         );
-      }
 
-      final (reversalEntry, updatedOriginal) = res.data!;
-      final batch = _firestore.batch();
-      batch.set(
-        _entriesCol(companyId).doc(reversalEntry.id),
-        reversalEntry.toMap(),
-      );
-      batch.set(
-        _entriesCol(companyId).doc(updatedOriginal.id),
-        updatedOriginal.toMap(),
-      );
+        final res = _engine.createReversalEntry(
+          originalEntry: latestOriginal,
+          reversalDate: reversalDate,
+          reversalReference: reversalReference,
+          accountsById: accountsById,
+          actorId: actorId,
+          actorName: actorName,
+          actorRole: actorRole,
+        );
+        if (!res.isSuccess || res.data == null) {
+          return AccountingResult.failure(
+            res.errorMessage ?? 'تعذر إنشاء القيد العكسي.',
+            errorCode: res.errorCode,
+          );
+        }
 
-      for (final log in _engine.auditLogs.reversed.take(2)) {
-        batch.set(_auditCol(companyId).doc(log.id), log.toMap());
-      }
+        final (reversalEntry, updatedOriginal) = res.data!;
+        tx.set(
+          _entriesCol(companyId).doc(reversalEntry.id),
+          reversalEntry.toMap(),
+        );
+        tx.set(origRef, updatedOriginal.toMap());
 
-      await batch.commit();
-      return AccountingResult.success(reversalEntry);
+        for (final log in _engine.auditLogs.sublist(initialLogs.length)) {
+          tx.set(_auditCol(companyId).doc(log.id), log.toMap());
+        }
+
+        return AccountingResult.success(reversalEntry);
+      });
     } catch (e) {
       return AccountingResult.failure('تعذر اعتماد القيد العكسي سحابياً: $e');
     }
@@ -284,36 +502,114 @@ class FirestoreAccountingService {
   }) async {
     try {
       await syncControlState(companyId);
-      final docId =
-          item.id.isNotEmpty ? item.id : _inventoryCol(companyId).doc().id;
+      final docId = item.id.trim().isNotEmpty
+          ? item.id.trim()
+          : _inventoryCol(companyId).doc().id;
       final cleanItem = item.copyWith(id: docId);
 
-      _engine.hydrateState(
-        auditLogs: [
-          ..._engine.auditLogs,
-          AuditLogRecord(
-            id: 'AUD-${DateTime.now().microsecondsSinceEpoch}',
-            timestamp: DateTime.now(),
-            actorId: actorId,
-            actorName: actorName,
-            actorRole: actorRole,
-            action: actionLabel,
-            entityType: 'INVENTORY_ITEM',
-            entityId: docId,
-            details: details,
-          ),
-        ],
+      final auditLog = _engine.recordAuditEvent(
+        actorId: actorId,
+        actorName: actorName,
+        actorRole: actorRole,
+        action: actionLabel,
+        entityType: 'INVENTORY_ITEM',
+        entityId: docId,
+        details: details,
       );
 
       final batch = _firestore.batch();
       batch.set(_inventoryCol(companyId).doc(docId), cleanItem.toMap());
-      final latestLog = _engine.auditLogs.last;
-      batch.set(_auditCol(companyId).doc(latestLog.id), latestLog.toMap());
+      batch.set(_auditCol(companyId).doc(auditLog.id), auditLog.toMap());
 
       await batch.commit();
       return AccountingResult.success(cleanItem);
     } catch (e) {
       return AccountingResult.failure('تعذر حفظ حركة المخزون: $e');
+    }
+  }
+
+  /// تنفيذ حركة مخزون وترحيل قيدها المحاسبي معاً في معاملة ذرية واحدة (IAS 2)
+  Future<AccountingResult<(InventoryItem, JournalEntry)>>
+      persistInventoryWithJournalEntry({
+    required String companyId,
+    required InventoryItem item,
+    required JournalEntry entry,
+    required Map<String, AccountNode> accountsById,
+    required String actionLabel,
+    required String details,
+    required String actorId,
+    required String actorName,
+    required UserRole actorRole,
+  }) async {
+    try {
+      await syncControlState(companyId);
+      final initialLocked = Set<String>.from(_engine.lockedPeriods);
+      final initialLogs = List<AuditLogRecord>.from(_engine.auditLogs);
+
+      final itemDocId = item.id.trim().isNotEmpty
+          ? item.id.trim()
+          : _inventoryCol(companyId).doc().id;
+      final cleanItem = item.copyWith(id: itemDocId);
+
+      final entryDocId = entry.id.trim().isNotEmpty
+          ? entry.id.trim()
+          : _entriesCol(companyId).doc().id;
+      final preparedEntry = entry.copyWith(id: entryDocId);
+      final periodKey = _engine.formatPeriodKey(preparedEntry.date);
+
+      return await _firestore.runTransaction((tx) async {
+        final periodRef = _periodsCol(companyId).doc(periodKey);
+        final periodSnap = await tx.get(periodRef);
+        if (periodSnap.exists) {
+          return AccountingResult.failure(
+            'لا يمكن اعتماد حركة المخزون؛ الفترة المالية ($periodKey) مقفلة.',
+            errorCode: 'PERIOD_LOCKED',
+          );
+        }
+
+        _engine.hydrateState(
+          lockedPeriods: initialLocked,
+          auditLogs: initialLogs,
+        );
+
+        final postRes = _engine.postJournalEntry(
+          entry: preparedEntry,
+          accountsById: accountsById,
+          actorId: actorId,
+          actorName: actorName,
+          actorRole: actorRole,
+        );
+        if (!postRes.isSuccess || postRes.data == null) {
+          return AccountingResult.failure(
+            postRes.errorMessage ?? 'تعذر ترحيل قيد المخزون.',
+            errorCode: postRes.errorCode,
+          );
+        }
+
+        final postedEntry = postRes.data!;
+        _engine.recordAuditEvent(
+          actorId: actorId,
+          actorName: actorName,
+          actorRole: actorRole,
+          action: actionLabel,
+          entityType: 'INVENTORY_ITEM',
+          entityId: itemDocId,
+          details: '$details (القيد: ${postedEntry.referenceNumber})',
+        );
+
+        tx.set(_inventoryCol(companyId).doc(itemDocId), cleanItem.toMap());
+        tx.set(_entriesCol(companyId).doc(entryDocId), postedEntry.toMap());
+
+        for (final log in _engine.auditLogs.sublist(initialLogs.length)) {
+          tx.set(_auditCol(companyId).doc(log.id), log.toMap());
+        }
+
+        return AccountingResult.success((cleanItem, postedEntry));
+      });
+    } catch (e) {
+      return AccountingResult.failure(
+        'تعذر حفظ حركة المخزون وقيدها المحاسبي معاً: $e',
+      );
     }
   }
 }
