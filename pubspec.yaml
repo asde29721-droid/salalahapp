@@ -22,6 +22,7 @@ dependencies:
   flutter_contacts: ^1.1.9+2
   http: ^1.2.1
   xml: ^6.5.0
+  supabase_flutter: ^2.8.0
 
 flutter:
   uses-material-design: true
