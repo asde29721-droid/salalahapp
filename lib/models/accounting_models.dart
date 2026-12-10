@@ -51,66 +51,37 @@ enum AccountType {
   expense;
 
   String localizedName(String languageCode) {
-    switch (languageCode.toLowerCase()) {
-      case 'en':
-        switch (this) {
-          case AccountType.asset:
-            return 'Assets';
-          case AccountType.liability:
-            return 'Liabilities';
-          case AccountType.equity:
-            return 'Equity';
-          case AccountType.revenue:
-            return 'Revenue';
-          case AccountType.expense:
-            return 'Expenses';
-        }
-      case 'fr':
-        switch (this) {
-          case AccountType.asset:
-            return 'Actifs';
-          case AccountType.liability:
-            return 'Passifs';
-          case AccountType.equity:
-            return 'Capitaux propres';
-          case AccountType.revenue:
-            return 'Produits';
-          case AccountType.expense:
-            return 'Charges';
-        }
-      default:
-        switch (this) {
-          case AccountType.asset:
-            return 'الأصول';
-          case AccountType.liability:
-            return 'الالتزامات';
-          case AccountType.equity:
-            return 'حقوق الملكية';
-          case AccountType.revenue:
-            return 'الإيرادات';
-          case AccountType.expense:
-            return 'المصروفات';
-        }
+    final lang = languageCode.toLowerCase();
+    if (lang == 'en') {
+      const names = ['Assets', 'Liabilities', 'Equity', 'Revenue', 'Expenses'];
+      return names[index];
     }
+    if (lang == 'fr') {
+      const names = [
+        'Actifs',
+        'Passifs',
+        'Capitaux propres',
+        'Produits',
+        'Charges',
+      ];
+      return names[index];
+    }
+    const names = [
+      'الأصول',
+      'الالتزامات',
+      'حقوق الملكية',
+      'الإيرادات',
+      'المصروفات',
+    ];
+    return names[index];
   }
 }
 
-enum NormalBalance {
-  debit,
-  credit,
-}
+enum NormalBalance { debit, credit }
 
-enum UserRole {
-  owner,
-  employee,
-}
+enum UserRole { owner, employee }
 
-enum EntryStatus {
-  draft,
-  posted,
-  locked,
-  reversed,
-}
+enum EntryStatus { draft, posted, locked, reversed }
 
 enum VoucherType {
   journal,
@@ -159,9 +130,7 @@ DateTime _parseDateTime(dynamic value, {DateTime? fallback}) {
   final defaultDate = fallback ?? DateTime.now();
   if (value == null) return defaultDate;
   if (value is DateTime) return value;
-  if (value is String) {
-    return DateTime.tryParse(value) ?? defaultDate;
-  }
+  if (value is String) return DateTime.tryParse(value) ?? defaultDate;
   try {
     final dynamic dateObj = (value as dynamic).toDate();
     if (dateObj is DateTime) return dateObj;
@@ -259,22 +228,20 @@ class AccountNode {
     );
   }
 
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'code': code,
-      'name': name,
-      'level': level,
-      'parentId': parentId,
-      'type': type.name,
-      'normalBalance': normalBalance.name,
-      'currencyCode': currency.code,
-      'allowsDirectPosting': allowsDirectPosting,
-      'isActive': isActive,
-      'costCenterId': costCenterId,
-      'openingBalanceYer': FinancialMath.roundMoney(openingBalanceYer),
-    };
-  }
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'code': code,
+        'name': name,
+        'level': level,
+        'parentId': parentId,
+        'type': type.name,
+        'normalBalance': normalBalance.name,
+        'currencyCode': currency.code,
+        'allowsDirectPosting': allowsDirectPosting,
+        'isActive': isActive,
+        'costCenterId': costCenterId,
+        'openingBalanceYer': FinancialMath.roundMoney(openingBalanceYer),
+      };
 
   factory AccountNode.fromMap(Map<String, dynamic> map, {String? docId}) {
     final parsedType = _parseEnumByName(
@@ -300,10 +267,8 @@ class AccountNode {
         defaultBalance,
       ),
       currency: AppCurrency.fromCode(map['currencyCode'] ?? map['currency']),
-      allowsDirectPosting: _parseBool(
-        map['allowsDirectPosting'],
-        fallback: false,
-      ),
+      allowsDirectPosting:
+          _parseBool(map['allowsDirectPosting'], fallback: false),
       isActive: _parseBool(map['isActive'], fallback: true),
       costCenterId: map['costCenterId']?.toString(),
       openingBalanceYer: FinancialMath.roundMoney(
@@ -313,22 +278,21 @@ class AccountNode {
   }
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is AccountNode &&
-        other.id == id &&
-        other.code == code &&
-        other.name == name &&
-        other.level == level &&
-        other.parentId == parentId &&
-        other.type == type &&
-        other.normalBalance == normalBalance &&
-        other.currency == currency &&
-        other.allowsDirectPosting == allowsDirectPosting &&
-        other.isActive == isActive &&
-        other.costCenterId == costCenterId &&
-        other.openingBalanceYer == openingBalanceYer;
-  }
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AccountNode &&
+          other.id == id &&
+          other.code == code &&
+          other.name == name &&
+          other.level == level &&
+          other.parentId == parentId &&
+          other.type == type &&
+          other.normalBalance == normalBalance &&
+          other.currency == currency &&
+          other.allowsDirectPosting == allowsDirectPosting &&
+          other.isActive == isActive &&
+          other.costCenterId == costCenterId &&
+          other.openingBalanceYer == openingBalanceYer);
 
   @override
   int get hashCode => Object.hash(
@@ -376,13 +340,11 @@ class JournalLine {
 
   bool get isValidLine {
     if (!FinancialMath.isFiniteNonNegative(debitForeign) ||
-        !FinancialMath.isFiniteNonNegative(creditForeign)) {
+        !FinancialMath.isFiniteNonNegative(creditForeign) ||
+        !FinancialMath.isFinitePositive(exchangeRateToYer)) {
       return false;
     }
-    if (!FinancialMath.isFinitePositive(exchangeRateToYer)) return false;
-    final hasDebit = debitForeign > 0;
-    final hasCredit = creditForeign > 0;
-    return hasDebit != hasCredit;
+    return (debitForeign > 0) != (creditForeign > 0);
   }
 
   JournalLine copyWith({
@@ -407,18 +369,16 @@ class JournalLine {
     );
   }
 
-  Map<String, dynamic> toMap() {
-    return {
-      'accountId': accountId,
-      'accountName': accountName,
-      'debitForeign': FinancialMath.roundMoney(debitForeign),
-      'creditForeign': FinancialMath.roundMoney(creditForeign),
-      'currencyCode': currency.code,
-      'exchangeRateToYer': FinancialMath.roundRate(exchangeRateToYer),
-      'lineMemo': lineMemo,
-      'costCenterId': costCenterId,
-    };
-  }
+  Map<String, dynamic> toMap() => {
+        'accountId': accountId,
+        'accountName': accountName,
+        'debitForeign': FinancialMath.roundMoney(debitForeign),
+        'creditForeign': FinancialMath.roundMoney(creditForeign),
+        'currencyCode': currency.code,
+        'exchangeRateToYer': FinancialMath.roundRate(exchangeRateToYer),
+        'lineMemo': lineMemo,
+        'costCenterId': costCenterId,
+      };
 
   factory JournalLine.fromMap(Map<String, dynamic> map) {
     return JournalLine(
@@ -440,18 +400,17 @@ class JournalLine {
   }
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is JournalLine &&
-        other.accountId == accountId &&
-        other.accountName == accountName &&
-        other.debitForeign == debitForeign &&
-        other.creditForeign == creditForeign &&
-        other.currency == currency &&
-        other.exchangeRateToYer == exchangeRateToYer &&
-        other.lineMemo == lineMemo &&
-        other.costCenterId == costCenterId;
-  }
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is JournalLine &&
+          other.accountId == accountId &&
+          other.accountName == accountName &&
+          other.debitForeign == debitForeign &&
+          other.creditForeign == creditForeign &&
+          other.currency == currency &&
+          other.exchangeRateToYer == exchangeRateToYer &&
+          other.lineMemo == lineMemo &&
+          other.costCenterId == costCenterId);
 
   @override
   int get hashCode => Object.hash(
@@ -551,34 +510,34 @@ class JournalEntry {
     );
   }
 
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'referenceNumber': referenceNumber,
-      'date': date.toIso8601String(),
-      'voucherType': voucherType.name,
-      'description': description,
-      'documentRef': documentRef,
-      'lines': lines.map((line) => line.toMap()).toList(),
-      'status': status.name,
-      'createdBy': createdBy,
-      'createdAt': createdAt.toIso8601String(),
-      'postedBy': postedBy,
-      'postedAt': postedAt?.toIso8601String(),
-      'reversalOfEntryId': reversalOfEntryId,
-      'reversedByEntryId': reversedByEntryId,
-      'fxDifferenceYer': FinancialMath.roundMoney(fxDifferenceYer),
-    };
-  }
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'referenceNumber': referenceNumber,
+        'date': date.toIso8601String(),
+        'voucherType': voucherType.name,
+        'description': description,
+        'documentRef': documentRef,
+        'lines': lines.map((line) => line.toMap()).toList(),
+        'status': status.name,
+        'createdBy': createdBy,
+        'createdAt': createdAt.toIso8601String(),
+        'postedBy': postedBy,
+        'postedAt': postedAt?.toIso8601String(),
+        'reversalOfEntryId': reversalOfEntryId,
+        'reversedByEntryId': reversedByEntryId,
+        'fxDifferenceYer': FinancialMath.roundMoney(fxDifferenceYer),
+      };
 
   factory JournalEntry.fromMap(Map<String, dynamic> map, {String? docId}) {
     final rawLines = map['lines'];
-    final parsedLines = rawLines is List
-        ? rawLines
-            .whereType()
-            .map((item) => JournalLine.fromMap(Map<String, dynamic>.from(item)))
-            .toList()
-        : <JournalLine>[];
+    final parsedLines = <JournalLine>[];
+    if (rawLines is List) {
+      for (final item in rawLines) {
+        if (item is Map) {
+          parsedLines.add(JournalLine.fromMap(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
 
     return JournalEntry(
       id: (map['id'] ?? docId ?? '').toString(),
@@ -610,25 +569,24 @@ class JournalEntry {
   }
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is JournalEntry &&
-        other.id == id &&
-        other.referenceNumber == referenceNumber &&
-        other.date == date &&
-        other.voucherType == voucherType &&
-        other.description == description &&
-        other.documentRef == documentRef &&
-        _listEquals(other.lines, lines) &&
-        other.status == status &&
-        other.createdBy == createdBy &&
-        other.createdAt == createdAt &&
-        other.postedBy == postedBy &&
-        other.postedAt == postedAt &&
-        other.reversalOfEntryId == reversalOfEntryId &&
-        other.reversedByEntryId == reversedByEntryId &&
-        other.fxDifferenceYer == fxDifferenceYer;
-  }
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is JournalEntry &&
+          other.id == id &&
+          other.referenceNumber == referenceNumber &&
+          other.date == date &&
+          other.voucherType == voucherType &&
+          other.description == description &&
+          other.documentRef == documentRef &&
+          _listEquals(other.lines, lines) &&
+          other.status == status &&
+          other.createdBy == createdBy &&
+          other.createdAt == createdAt &&
+          other.postedBy == postedBy &&
+          other.postedAt == postedAt &&
+          other.reversalOfEntryId == reversalOfEntryId &&
+          other.reversedByEntryId == reversedByEntryId &&
+          other.fxDifferenceYer == fxDifferenceYer);
 
   @override
   int get hashCode => Object.hash(
@@ -696,18 +654,16 @@ class InventoryItem {
     );
   }
 
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'sku': sku,
-      'name': name,
-      'unit': unit,
-      'quantityOnHand': FinancialMath.roundQuantity(quantityOnHand),
-      'weightedAvgCostYer': FinancialMath.roundMoney(weightedAvgCostYer),
-      'salePriceYer': FinancialMath.roundMoney(salePriceYer),
-      'preferredCurrencyCode': preferredCurrency.code,
-    };
-  }
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'sku': sku,
+        'name': name,
+        'unit': unit,
+        'quantityOnHand': FinancialMath.roundQuantity(quantityOnHand),
+        'weightedAvgCostYer': FinancialMath.roundMoney(weightedAvgCostYer),
+        'salePriceYer': FinancialMath.roundMoney(salePriceYer),
+        'preferredCurrencyCode': preferredCurrency.code,
+      };
 
   factory InventoryItem.fromMap(Map<String, dynamic> map, {String? docId}) {
     final parsedUnit = (map['unit'] ?? '').toString().trim();
@@ -732,18 +688,17 @@ class InventoryItem {
   }
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is InventoryItem &&
-        other.id == id &&
-        other.sku == sku &&
-        other.name == name &&
-        other.unit == unit &&
-        other.quantityOnHand == quantityOnHand &&
-        other.weightedAvgCostYer == weightedAvgCostYer &&
-        other.salePriceYer == salePriceYer &&
-        other.preferredCurrency == preferredCurrency;
-  }
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is InventoryItem &&
+          other.id == id &&
+          other.sku == sku &&
+          other.name == name &&
+          other.unit == unit &&
+          other.quantityOnHand == quantityOnHand &&
+          other.weightedAvgCostYer == weightedAvgCostYer &&
+          other.salePriceYer == salePriceYer &&
+          other.preferredCurrency == preferredCurrency);
 
   @override
   int get hashCode => Object.hash(
@@ -813,12 +768,92 @@ class AuditLogRecord {
     );
   }
 
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'timestamp': timestamp.toUtc().toIso8601String(),
-      'actorId': actorId,
-      'actorName': actorName,
-      'actorRole': actorRole.name,
-      'action': action,
-      'entityType
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'timestamp': timestamp.toUtc().toIso8601String(),
+        'actorId': actorId,
+        'actorName': actorName,
+        'actorRole': actorRole.name,
+        'action': action,
+        'entityType': entityType,
+        'entityId': entityId,
+        'details': details,
+        'previousHash': previousHash,
+        'entryHash': entryHash,
+      };
+
+  factory AuditLogRecord.fromMap(Map<String, dynamic> map, {String? docId}) {
+    return AuditLogRecord(
+      id: (map['id'] ?? docId ?? '').toString(),
+      timestamp: _parseDateTime(map['timestamp']),
+      actorId: (map['actorId'] ?? '').toString(),
+      actorName: (map['actorName'] ?? '').toString(),
+      actorRole: _parseEnumByName(
+        UserRole.values,
+        map['actorRole'],
+        UserRole.employee,
+      ),
+      action: (map['action'] ?? '').toString(),
+      entityType: (map['entityType'] ?? '').toString(),
+      entityId: (map['entityId'] ?? '').toString(),
+      details: (map['details'] ?? '').toString(),
+      previousHash: map['previousHash']?.toString(),
+      entryHash: map['entryHash']?.toString(),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AuditLogRecord &&
+          other.id == id &&
+          other.timestamp == timestamp &&
+          other.actorId == actorId &&
+          other.actorName == actorName &&
+          other.actorRole == actorRole &&
+          other.action == action &&
+          other.entityType == entityType &&
+          other.entityId == entityId &&
+          other.details == details &&
+          other.previousHash == previousHash &&
+          other.entryHash == entryHash);
+
+  @override
+  int get hashCode => Object.hash(
+        id,
+        timestamp,
+        actorId,
+        actorName,
+        actorRole,
+        action,
+        entityType,
+        entityId,
+        details,
+        previousHash,
+        entryHash,
+      );
+}
+
+class AccountingResult<T> {
+  final bool isSuccess;
+  final T? data;
+  final String? errorMessage;
+  final String? errorCode;
+
+  const AccountingResult._({
+    required this.isSuccess,
+    this.data,
+    this.errorMessage,
+    this.errorCode,
+  });
+
+  factory AccountingResult.success(T data) =>
+      AccountingResult._(isSuccess: true, data: data);
+
+  factory AccountingResult.failure(String message, {String? errorCode}) =>
+      AccountingResult._(
+        isSuccess: false,
+        errorMessage: message,
+        errorCode: errorCode,
+      );
+}
