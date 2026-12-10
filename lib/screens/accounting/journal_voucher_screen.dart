@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 import 'package:salalahapp/services/accounting_service.dart';
 import 'package:salalahapp/services/firestore_accounting_service.dart';
+import 'package:salalahapp/widgets/accounting/journal_line_editor.dart';
 
 class JournalVoucherScreen extends StatefulWidget {
   final AccountingService accountingService;
@@ -30,55 +32,10 @@ class JournalVoucherScreen extends StatefulWidget {
   State<JournalVoucherScreen> createState() => _JournalVoucherScreenState();
 }
 
-class _DraftLineController {
-  String accountId;
-  AppCurrency currency;
-  final TextEditingController rateController;
-  final TextEditingController debitController;
-  final TextEditingController creditController;
-  final TextEditingController memoController;
-
-  _DraftLineController({
-    required this.accountId,
-    required this.currency,
-    required double defaultRate,
-  })  : rateController = TextEditingController(
-          text: (currency == AppCurrency.yer ? 1.0 : defaultRate)
-              .toStringAsFixed(2),
-        ),
-        debitController = TextEditingController(text: '0.00'),
-        creditController = TextEditingController(text: '0.00'),
-        memoController = TextEditingController();
-
-  double get rate {
-    if (currency == AppCurrency.yer) return 1.0;
-    return double.tryParse(rateController.text.trim()) ?? 0.0;
-  }
-
-  double get debitForeign =>
-      double.tryParse(debitController.text.trim()) ?? 0.0;
-  double get creditForeign =>
-      double.tryParse(creditController.text.trim()) ?? 0.0;
-  double get debitYer => debitForeign * rate;
-  double get creditYer => creditForeign * rate;
-
-  void dispose() {
-    rateController.dispose();
-    debitController.dispose();
-    creditController.dispose();
-    memoController.dispose();
-  }
-}
-
 class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
-  // الترتيب المعتمد للعملات الرئيسية: 1. الريال اليمني، 2. الريال السعودي، 3. الدولار الأمريكي
-  static const List<AppCurrency> _orderedCurrencies = [
-    AppCurrency.yer,
-    AppCurrency.sar,
-    AppCurrency.usd,
-    AppCurrency.aed,
-    AppCurrency.eur,
-  ];
+  static const Color _bgDark = Color(0xFF0A0A0C);
+  static const Color _cardDark = Color(0xFF141419);
+  static const Color _gold = Color(0xFFD4AF37);
 
   final _refController = TextEditingController();
   final _docRefController = TextEditingController();
@@ -90,7 +47,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
 
   List<JournalEntry> _entries = const [];
   StreamSubscription<List<JournalEntry>>? _entriesSub;
-  final List<_DraftLineController> _draftLines = [];
+  final List<DraftLineController> _draftLines = [];
 
   List<AccountNode> get _postableAccounts => widget.accounts
       .where((a) => a.isActive && a.allowsDirectPosting)
@@ -99,6 +56,8 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
   Map<String, AccountNode> get _accountsById => {
         for (final acc in widget.accounts) acc.id: acc,
       };
+
+  bool get _isOwner => widget.currentRole == UserRole.owner;
 
   double _rateForCurrency(AppCurrency currency) {
     if (currency == AppCurrency.yer) return 1.0;
@@ -113,9 +72,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
     _entriesSub = widget.firestoreService
         .watchJournalEntries(widget.companyId)
         .listen((list) {
-      if (mounted) {
-        setState(() => _entries = list);
-      }
+      if (mounted) setState(() => _entries = list);
     });
   }
 
@@ -139,17 +96,16 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
 
     final firstAccId =
         _postableAccounts.isNotEmpty ? _postableAccounts.first.id : '';
-    final secondAccId = _postableAccounts.length > 1
-        ? _postableAccounts[1].id
-        : firstAccId;
+    final secondAccId =
+        _postableAccounts.length > 1 ? _postableAccounts[1].id : firstAccId;
 
     _draftLines.addAll([
-      _DraftLineController(
+      DraftLineController(
         accountId: firstAccId,
         currency: AppCurrency.yer,
         defaultRate: 1.0,
       ),
-      _DraftLineController(
+      DraftLineController(
         accountId: secondAccId,
         currency: AppCurrency.yer,
         defaultRate: 1.0,
@@ -162,7 +118,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
         _postableAccounts.isNotEmpty ? _postableAccounts.first.id : '';
     setState(() {
       _draftLines.add(
-        _DraftLineController(
+        DraftLineController(
           accountId: fallbackId,
           currency: AppCurrency.yer,
           defaultRate: 1.0,
@@ -185,12 +141,11 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
   double get _totalCreditYer =>
       _draftLines.fold(0.0, (sum, l) => sum + l.creditYer);
 
-  bool get _isBalanced =>
-      (_totalDebitYer - _totalCreditYer).abs() < 0.0001 && _totalDebitYer > 0;
+  double get _imbalanceYer => (_totalDebitYer - _totalCreditYer).abs();
 
-  String _formatYer(double val) {
-    return '${val.toStringAsFixed(2)} ر.ي';
-  }
+  bool get _isBalanced => _imbalanceYer < 0.0001 && _totalDebitYer > 0;
+
+  String _formatYer(double val) => '${val.toStringAsFixed(2)} ر.ي';
 
   String _statusLabel(EntryStatus status) {
     switch (status) {
@@ -241,9 +196,10 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(msg),
+        content: Text(msg, style: GoogleFonts.cairo(color: Colors.white)),
         backgroundColor:
             isError ? const Color(0xFFB83232) : const Color(0xFF1F8A5B),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
@@ -270,27 +226,41 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          backgroundColor: const Color(0xFF151E28),
+          backgroundColor: _cardDark,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: _gold.withAlpha(90)),
+          ),
           title: Text(
             title,
-            style: const TextStyle(color: Colors.white, fontSize: 15),
+            style: GoogleFonts.cairo(
+              color: _gold,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           content: Text(
             body,
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+            style: GoogleFonts.cairo(color: Colors.white70, fontSize: 13),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('إلغاء'),
+              child: Text(
+                'إلغاء',
+                style: GoogleFonts.cairo(color: Colors.white60),
+              ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFC89D3C),
-                foregroundColor: const Color(0xFF0E141B),
+                backgroundColor: _gold,
+                foregroundColor: Colors.black,
               ),
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(confirmLabel),
+              child: Text(
+                confirmLabel,
+                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
@@ -378,7 +348,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
   }
 
   Future<void> _reverseEntry(JournalEntry entry) async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || !_isOwner) return;
     final confirmed = await _confirmAction(
       title: 'تأكيد إنشاء قيد عكسي',
       body:
@@ -409,7 +379,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
   }
 
   Future<void> _lockCurrentPeriod() async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || !_isOwner) return;
     final periodKey = widget.accountingService.formatPeriodKey(_entryDate);
     final confirmed = await _confirmAction(
       title: 'تأكيد إقفال الفترة المالية ($periodKey)',
@@ -446,29 +416,33 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF0E141B),
+        backgroundColor: _bgDark,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF151E28),
+          backgroundColor: _cardDark,
           foregroundColor: Colors.white,
-          title: const Text(
+          elevation: 0,
+          title: Text(
             'القيود اليومية والرقابة المحاسبية',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: GoogleFonts.cairo(fontSize: 15.5, fontWeight: FontWeight.bold),
           ),
           actions: [
-            TextButton.icon(
-              onPressed: (_isSubmitting || isLocked) ? null : _lockCurrentPeriod,
-              icon: Icon(
-                isLocked ? Icons.lock : Icons.lock_outline,
-                color: isLocked ? Colors.white38 : const Color(0xFFE5BE63),
-              ),
-              label: Text(
-                isLocked ? 'مقفلة $periodKey' : 'إقفال $periodKey',
-                style: TextStyle(
-                  color: isLocked ? Colors.white38 : const Color(0xFFE5BE63),
-                  fontSize: 12,
+            if (_isOwner)
+              TextButton.icon(
+                onPressed: (_isSubmitting || isLocked) ? null : _lockCurrentPeriod,
+                icon: Icon(
+                  isLocked ? Icons.lock : Icons.lock_outline,
+                  color: isLocked ? Colors.white38 : _gold,
+                  size: 18,
+                ),
+                label: Text(
+                  isLocked ? 'مقفلة $periodKey' : 'إقفال $periodKey',
+                  style: GoogleFonts.cairo(
+                    color: isLocked ? Colors.white38 : _gold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
         body: ListView(
@@ -478,13 +452,20 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
             const SizedBox(height: 12),
             _buildVoucherHeaderCard(),
             const SizedBox(height: 12),
-            _buildLinesCard(),
+            JournalLinesCard(
+              draftLines: _draftLines,
+              postableAccounts: _postableAccounts,
+              rateForCurrency: _rateForCurrency,
+              onAddLine: _addLine,
+              onRemoveLine: _removeLine,
+              onChanged: () => setState(() {}),
+            ),
             const SizedBox(height: 12),
             _buildBalanceSummaryCard(isLocked: isLocked),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               'سجل القيود المحاسبية',
-              style: TextStyle(
+              style: GoogleFonts.cairo(
                 color: Colors.white,
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
@@ -503,13 +484,13 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isLocked
-            ? const Color(0xFFB83232).withOpacity(0.18)
-            : const Color(0xFF1F8A5B).withOpacity(0.16),
+            ? const Color(0xFFB83232).withAlpha(46)
+            : const Color(0xFF1F8A5B).withAlpha(40),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isLocked
-              ? const Color(0xFFF87171).withOpacity(0.7)
-              : const Color(0xFF4ADE80).withOpacity(0.6),
+              ? const Color(0xFFF87171).withAlpha(178)
+              : const Color(0xFF4ADE80).withAlpha(153),
         ),
       ),
       child: Row(
@@ -525,7 +506,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
               isLocked
                   ? 'الفترة المالية ($periodKey) مقفلة — القيود المرحّلة محمية ولا يمكن ترحيل قيود جديدة فيها.'
                   : 'الفترة المالية ($periodKey) مفتوحة للترحيل وفق القيد المزدوج ومسار التدقيق.',
-              style: const TextStyle(color: Colors.white, fontSize: 12.5),
+              style: GoogleFonts.cairo(color: Colors.white, fontSize: 12),
             ),
           ),
         ],
@@ -537,7 +518,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
+        color: _cardDark,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.white12),
       ),
@@ -548,10 +529,13 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
               Expanded(
                 child: TextField(
                   controller: _refController,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
+                  style: GoogleFonts.cairo(color: Colors.white),
+                  decoration: InputDecoration(
                     labelText: 'رقم المرجع (مثال: JV-1001)',
-                    labelStyle: TextStyle(color: Colors.white70),
+                    labelStyle: GoogleFonts.cairo(
+                      color: Colors.white70,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ),
@@ -559,10 +543,13 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
               Expanded(
                 child: TextField(
                   controller: _docRefController,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
+                  style: GoogleFonts.cairo(color: Colors.white),
+                  decoration: InputDecoration(
                     labelText: 'مستند داعم (اختياري)',
-                    labelStyle: TextStyle(color: Colors.white70),
+                    labelStyle: GoogleFonts.cairo(
+                      color: Colors.white70,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ),
@@ -574,11 +561,14 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
               Expanded(
                 child: DropdownButtonFormField<VoucherType>(
                   value: _voucherType,
-                  dropdownColor: const Color(0xFF1D2937),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
+                  dropdownColor: const Color(0xFF1C1C24),
+                  style: GoogleFonts.cairo(color: Colors.white, fontSize: 13),
+                  decoration: InputDecoration(
                     labelText: 'نوع القيد',
-                    labelStyle: TextStyle(color: Colors.white70),
+                    labelStyle: GoogleFonts.cairo(
+                      color: Colors.white70,
+                      fontSize: 12,
+                    ),
                   ),
                   items: VoucherType.values
                       .map(
@@ -596,9 +586,14 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
               const SizedBox(width: 10),
               OutlinedButton.icon(
                 onPressed: _pickEntryDate,
-                icon: const Icon(Icons.calendar_today, size: 16),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _gold,
+                  side: BorderSide(color: _gold.withAlpha(110)),
+                ),
+                icon: const Icon(Icons.calendar_today, size: 15),
                 label: Text(
                   '${_entryDate.year}-${_entryDate.month.toString().padLeft(2, '0')}-${_entryDate.day.toString().padLeft(2, '0')}',
+                  style: GoogleFonts.cairo(fontSize: 12),
                 ),
               ),
             ],
@@ -606,190 +601,12 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
           const SizedBox(height: 10),
           TextField(
             controller: _descController,
-            style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(
+            style: GoogleFonts.cairo(color: Colors.white),
+            decoration: InputDecoration(
               labelText: 'بيان القيد المحاسبي',
-              labelStyle: TextStyle(color: Colors.white70),
+              labelStyle: GoogleFonts.cairo(color: Colors.white70, fontSize: 12),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLinesCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'أطراف القيد المزدوج',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              TextButton.icon(
-                onPressed: _addLine,
-                icon: const Icon(Icons.add, color: Color(0xFFE5BE63)),
-                label: const Text(
-                  'إضافة سطر',
-                  style: TextStyle(color: Color(0xFFE5BE63)),
-                ),
-              ),
-            ],
-          ),
-          ...List.generate(_draftLines.length, (i) {
-            final line = _draftLines[i];
-            return Container(
-              margin: const EdgeInsets.only(top: 10),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF101720),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white10),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: DropdownButtonFormField<String>(
-                          value:
-                              line.accountId.isEmpty ? null : line.accountId,
-                          dropdownColor: const Color(0xFF1D2937),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'الحساب',
-                            labelStyle: TextStyle(color: Colors.white70),
-                          ),
-                          items: _postableAccounts
-                              .map(
-                                (a) => DropdownMenuItem(
-                                  value: a.id,
-                                  child: Text('${a.code} - ${a.name}'),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => line.accountId = val);
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: DropdownButtonFormField<AppCurrency>(
-                          value: line.currency,
-                          dropdownColor: const Color(0xFF1D2937),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'العملة',
-                            labelStyle: TextStyle(color: Colors.white70),
-                          ),
-                          items: _orderedCurrencies
-                              .map(
-                                (c) => DropdownMenuItem(
-                                  value: c,
-                                  child: Text(c.code),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (c) {
-                            if (c != null) {
-                              setState(() {
-                                line.currency = c;
-                                line.rateController.text =
-                                    _rateForCurrency(c).toStringAsFixed(2);
-                              });
-                            }
-                          },
-                        ),
-                      ),
-                      if (_draftLines.length > 2)
-                        IconButton(
-                          onPressed: () => _removeLine(i),
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            color: Colors.redAccent,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: line.debitController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          style: const TextStyle(color: Colors.white),
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'مدين',
-                            labelStyle: TextStyle(color: Colors.white70),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: line.creditController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          style: const TextStyle(color: Colors.white),
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'دائن',
-                            labelStyle: TextStyle(color: Colors.white70),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: line.rateController,
-                          enabled: line.currency != AppCurrency.yer,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          style: TextStyle(
-                            color: line.currency == AppCurrency.yer
-                                ? Colors.white54
-                                : Colors.white,
-                          ),
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'سعر الصرف (ر.ي)',
-                            labelStyle: TextStyle(color: Colors.white70),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          }),
         ],
       ),
     );
@@ -801,11 +618,11 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
+        color: _cardDark,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: _isBalanced
-              ? const Color(0xFF4ADE80).withOpacity(0.5)
+              ? const Color(0xFF4ADE80).withAlpha(128)
               : Colors.white12,
         ),
       ),
@@ -816,29 +633,45 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
             children: [
               Text(
                 'إجمالي المدين: ${_formatYer(_totalDebitYer)}',
-                style: const TextStyle(
-                  color: Color(0xFF38BDF8),
+                style: GoogleFonts.cairo(
+                  color: const Color(0xFF38BDF8),
                   fontWeight: FontWeight.bold,
+                  fontSize: 12.5,
                 ),
               ),
               Text(
                 'إجمالي الدائن: ${_formatYer(_totalCreditYer)}',
-                style: const TextStyle(
-                  color: Color(0xFF4ADE80),
+                style: GoogleFonts.cairo(
+                  color: const Color(0xFF4ADE80),
                   fontWeight: FontWeight.bold,
+                  fontSize: 12.5,
                 ),
               ),
             ],
           ),
+          if (!_isBalanced && (_totalDebitYer > 0 || _totalCreditYer > 0)) ...[
+            const SizedBox(height: 6),
+            Text(
+              'القيد غير متوازن • الفرق: ${_formatYer(_imbalanceYer)}',
+              style: GoogleFonts.cairo(
+                color: const Color(0xFFF87171),
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
               onPressed: canPost ? _submitAndPostEntry : null,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFC89D3C),
-                foregroundColor: const Color(0xFF0E141B),
+                backgroundColor: _gold,
+                foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               icon: const Icon(Icons.check_circle_outline),
               label: Text(
@@ -847,7 +680,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                     : _isSubmitting
                         ? 'جاري الترحيل...'
                         : 'ترحيل واعتماد القيد المحاسبي',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -857,14 +690,13 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
   }
 
   Widget _buildEntryTile(JournalEntry entry) {
-    final canReverse = entry.status == EntryStatus.posted &&
-        widget.currentRole == UserRole.owner;
+    final canReverse = entry.status == EntryStatus.posted && _isOwner;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
+        color: _cardDark,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.white12),
       ),
@@ -876,18 +708,18 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
               children: [
                 Text(
                   '${entry.referenceNumber} • ${entry.description}',
-                  style: const TextStyle(
+                  style: GoogleFonts.cairo(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
-                    fontSize: 13.5,
+                    fontSize: 13,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${_voucherLabel(entry.voucherType)} • ${_formatYer(entry.totalDebitYer)} • الحالة: ${_statusLabel(entry.status)}',
-                  style: TextStyle(
+                  style: GoogleFonts.cairo(
                     color: _statusColor(entry.status),
-                    fontSize: 12,
+                    fontSize: 11.5,
                   ),
                 ),
               ],
@@ -896,9 +728,13 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
           if (canReverse)
             TextButton(
               onPressed: _isSubmitting ? null : () => _reverseEntry(entry),
-              child: const Text(
+              child: Text(
                 'قيد عكسي',
-                style: TextStyle(color: Color(0xFFFBBF24)),
+                style: GoogleFonts.cairo(
+                  color: const Color(0xFFFBBF24),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
               ),
             ),
         ],
