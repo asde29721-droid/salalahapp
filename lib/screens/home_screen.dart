@@ -74,10 +74,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openAccountingModule() {
+    final currentUserId = _resolveCurrentUserId();
+    final currentUserName = _resolveCurrentUserName();
+    final companyId =
+        currentUserId != 'guest_user' ? currentUserId : 'salalah_default_co';
+
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const AccountingHomeScreen(),
+        builder: (_) => AccountingHomeScreen(
+          companyId: companyId,
+          actorId: currentUserId,
+          actorName: currentUserName,
+        ),
       ),
     );
   }
