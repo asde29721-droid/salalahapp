@@ -121,7 +121,7 @@ class FirestoreAccountingService {
     required CurrencyRateMap fallbackRates,
   }) {
     return _companyCols(companyId).doc('exchange_rates').snapshots().map((doc) {
-      final result = Map<AppCurrency, double>.from(fallbackRates);
+      final result = CurrencyRateMap.from(fallbackRates);
       result[AppCurrency.yer] = 1.0;
 
       final data = doc.data();
@@ -155,7 +155,7 @@ class FirestoreAccountingService {
     }
 
     try {
-      final sanitized = <AppCurrency, double>{AppCurrency.yer: 1.0};
+      final sanitized = CurrencyRateMap.of({AppCurrency.yer: 1.0});
       final serialized = <String, double>{AppCurrency.yer.code: 1.0};
 
       for (final entry in ratesToYer.entries) {
