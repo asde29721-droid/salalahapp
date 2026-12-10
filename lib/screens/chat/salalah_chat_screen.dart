@@ -7,50 +7,134 @@ import '../news/news_screen.dart';
 import 'chat_room_screen.dart';
 
 // ==========================================
-// 3. شاشة صلالة شات
+// 3. شاشة صلالة شات (منفصلة معمارياً عن المحاسبة)
 // ==========================================
 class SalalahChatScreen extends StatefulWidget {
-  const SalalahChatScreen({super.key});
+  final String? currentUserId;
+  final String? currentUserName;
+
+  const SalalahChatScreen({
+    super.key,
+    this.currentUserId,
+    this.currentUserName,
+  });
+
   @override
   State<SalalahChatScreen> createState() => _SalalahChatScreenState();
 }
 
 class _SalalahChatScreenState extends State<SalalahChatScreen> {
+  static const Color _primaryTeal = Color(0xFF075E54);
+  static const Color _chatBackground = Color(0xFFECE5DD);
+  static const Color _fabGreen = Color(0xFF25D366);
+  static const String _facebookUrl = 'https://www.facebook.com/share/1AMaQVxWKz/';
+  static const String _youtubeMobileUrl = 'https://m.youtube.com';
+
   bool _isYoutubeOpen = false;
+  int _selectedNavIndex = 0;
   late final WebViewController _youtubeController;
+
+  String get _resolvedCurrentUserId {
+    final passedId = widget.currentUserId?.trim() ?? '';
+    if (passedId.isNotEmpty) return passedId;
+    return FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+  }
+
+  String get _resolvedCurrentUserName {
+    final passedName = widget.currentUserName?.trim() ?? '';
+    if (passedName.isNotEmpty) return passedName;
+
+    final user = FirebaseAuth.instance.currentUser;
+    final displayName = user?.displayName?.trim() ?? '';
+    if (displayName.isNotEmpty) return displayName;
+
+    final email = user?.email?.trim() ?? '';
+    if (email.isNotEmpty && email.contains('@')) {
+      return email.split('@').first;
+    }
+    return 'مستخدم صلالة';
+  }
 
   @override
   void initState() {
     super.initState();
     _youtubeController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..loadRequest(Uri.parse('https://m.youtube.com'));
+      ..loadRequest(Uri.parse(_youtubeMobileUrl));
   }
 
-  Future<void> _launchURL(String url) async {
-    final Uri uri = Uri.parse(url);
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('لا يمكن فتح الرابط')),
-        );
-      }
+  Future<void> _launchExternalUrl(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null) return;
+
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('لا يمكن فتح الرابط حالياً')),
+      );
+    }
+  }
+
+  void _openChatWithUser({
+    required String receiverId,
+    required String receiverEmail,
+  }) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatRoomScreen(
+          receiverEmail: receiverEmail,
+          receiverId: receiverId,
+        ),
+      ),
+    );
+  }
+
+  void _onNavItemTapped(int index) {
+    setState(() => _selectedNavIndex = index);
+    if (index == 1) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const NewsScreen()),
+      );
+    } else if (index != 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('هذا القسم قيد التجهيز ضمن تحديثات صلالة شات'),
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentUser = FirebaseAuth.instance.currentUser;
+    final activeUserId = _resolvedCurrentUserId;
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFECE5DD),
+        backgroundColor: _chatBackground,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF075E54),
-          title: const Text(
-            'صلالة شات',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          backgroundColor: _primaryTeal,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'صلالة شات',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+              Text(
+                _resolvedCurrentUserName,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                ),
+              ),
+            ],
           ),
           actions: [
             IconButton(
@@ -66,144 +150,46 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.public, color: Colors.white),
+              tooltip: 'الأخبار',
               onPressed: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const NewsScreen()),
+                MaterialPageRoute(builder: (_) => const NewsScreen()),
               ),
             ),
             IconButton(
               icon: const Icon(Icons.play_circle_fill, color: Colors.white),
+              tooltip: 'يوتيوب',
               onPressed: () => setState(() => _isYoutubeOpen = !_isYoutubeOpen),
             ),
             IconButton(
               icon: const Icon(Icons.facebook, color: Colors.white),
-              onPressed: () =>
-                  _launchURL('https://www.facebook.com/share/1AMaQVxWKz/'),
+              tooltip: 'فيسبوك',
+              onPressed: () => _launchExternalUrl(_facebookUrl),
             ),
           ],
         ),
         body: Column(
           children: [
-            if (_isYoutubeOpen)
-              Container(
-                height: 280,
-                color: Colors.black,
-                child: Column(
-                  children: [
-                    Container(
-                      height: 40,
-                      color: Colors.black,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.start,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.close, color: Colors.white),
-                            onPressed: () =>
-                                setState(() => _isYoutubeOpen = false),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: WebViewWidget(controller: _youtubeController),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            if (_isYoutubeOpen) _buildYoutubePanel(),
             Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('users')
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snapshot.hasError) {
-                    return const Center(
-                      child: Text(
-                        'تعذر تحميل قائمة المستخدمين حالياً',
-                        style: TextStyle(color: Colors.black54),
-                      ),
-                    );
-                  }
-                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'لا يوجد مستخدمون آخرون حالياً',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    );
-                  }
-                  final users = snapshot.data!.docs
-                      .where((doc) => doc.id != currentUser?.uid)
-                      .toList();
-                  if (users.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'أنت المستخدم الوحيد المسجل حالياً',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    );
-                  }
-
-                  return ListView.builder(
-                    itemCount: users.length,
-                    itemBuilder: (context, index) {
-                      final user = users[index];
-                      final data = user.data() as Map<String, dynamic>?;
-                      final email =
-                          (data?['email'] as String?) ?? 'مستخدم غير معروف';
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: const Color(0xFF075E54),
-                          child: Text(
-                            email.isNotEmpty ? email[0].toUpperCase() : '?',
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                        ),
-                        title: Text(
-                          email,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        subtitle: const Text(
-                          'اضغط لبدء المحادثة',
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => ChatRoomScreen(
-                              receiverEmail: email,
-                              receiverId: user.id,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
+              child: _buildUsersList(activeUserId),
             ),
           ],
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         floatingActionButton: FloatingActionButton(
-          backgroundColor: const Color(0xFF25D366),
-          onPressed: () {},
+          backgroundColor: _fabGreen,
+          tooltip: 'تحديث قائمة الدردشة',
+          onPressed: () => setState(() {}),
           child: const Icon(Icons.chat, color: Colors.white),
         ),
         bottomNavigationBar: BottomNavigationBar(
+          currentIndex: _selectedNavIndex,
           backgroundColor: Colors.white,
-          selectedItemColor: const Color(0xFF075E54),
+          selectedItemColor: _primaryTeal,
           unselectedItemColor: Colors.grey,
           type: BottomNavigationBarType.fixed,
+          onTap: _onNavItemTapped,
           items: const [
             BottomNavigationBarItem(icon: Icon(Icons.chat), label: 'المحادثات'),
             BottomNavigationBarItem(icon: Icon(Icons.update), label: 'التحديثات'),
@@ -212,6 +198,112 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildYoutubePanel() {
+    return Container(
+      height: 280,
+      color: Colors.black,
+      child: Column(
+        children: [
+          Container(
+            height: 40,
+            color: Colors.black,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => setState(() => _isYoutubeOpen = false),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: WebViewWidget(controller: _youtubeController),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUsersList(String activeUserId) {
+    return StreamBuilder<QuerySnapshot>>(
+      stream: FirebaseFirestore.instance.collection('users').snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return const Center(
+            child: Text(
+              'تعذر تحميل قائمة المستخدمين حالياً',
+              style: TextStyle(color: Colors.black54),
+            ),
+          );
+        }
+        final docs = snapshot.data?.docs ?? const [];
+        if (docs.isEmpty) {
+          return const Center(
+            child: Text(
+              'لا يوجد مستخدمون آخرون حالياً',
+              style: TextStyle(color: Colors.grey),
+            ),
+          );
+        }
+
+        final users = docs.where((doc) => doc.id != activeUserId).toList();
+        if (users.isEmpty) {
+          return const Center(
+            child: Text(
+              'أنت المستخدم الوحيد المسجل حالياً',
+              style: TextStyle(color: Colors.grey),
+            ),
+          );
+        }
+
+        return ListView.builder(
+          itemCount: users.length,
+          itemBuilder: (context, index) {
+            final userDoc = users[index];
+            final data = userDoc.data();
+            final email = (data['email'] as String?)?.trim() ?? '';
+            final displayTitle =
+                email.isNotEmpty ? email : 'مستخدم غير معروف';
+            final initial =
+                displayTitle.isNotEmpty ? displayTitle[0].toUpperCase() : '?';
+
+            return ListTile(
+              leading: CircleAvatar(
+                backgroundColor: _primaryTeal,
+                child: Text(
+                  initial,
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+              title: Text(
+                displayTitle,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+              ),
+              subtitle: const Text(
+                'اضغط لبدء المحادثة',
+                style: TextStyle(color: Colors.grey),
+              ),
+              onTap: () => _openChatWithUser(
+                receiverId: userDoc.id,
+                receiverEmail: displayTitle,
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
