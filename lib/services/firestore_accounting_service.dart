@@ -18,49 +18,63 @@ class FirestoreAccountingService {
 
   AccountingService get engine => _engine;
 
+  String _requireCompanyId(String companyId) {
+    final clean = companyId.trim();
+    if (clean.isEmpty) {
+      throw ArgumentError('معرّف الشركة (companyId) لا يمكن أن يكون فارغاً.');
+    }
+    return clean;
+  }
+
   CollectionReference<JsonMap> _companyCols(String companyId) {
-    return _firestore.collection('companies').doc(companyId).collection('meta');
+    return _firestore
+        .collection('companies')
+        .doc(_requireCompanyId(companyId))
+        .collection('meta');
   }
 
   CollectionReference<JsonMap> _accountsCol(String companyId) {
     return _firestore
         .collection('companies')
-        .doc(companyId)
+        .doc(_requireCompanyId(companyId))
         .collection('accounts');
   }
 
   CollectionReference<JsonMap> _entriesCol(String companyId) {
     return _firestore
         .collection('companies')
-        .doc(companyId)
+        .doc(_requireCompanyId(companyId))
         .collection('journal_entries');
   }
 
   CollectionReference<JsonMap> _inventoryCol(String companyId) {
     return _firestore
         .collection('companies')
-        .doc(companyId)
+        .doc(_requireCompanyId(companyId))
         .collection('inventory_items');
   }
 
   CollectionReference<JsonMap> _auditCol(String companyId) {
     return _firestore
         .collection('companies')
-        .doc(companyId)
+        .doc(_requireCompanyId(companyId))
         .collection('audit_logs');
   }
 
   CollectionReference<JsonMap> _periodsCol(String companyId) {
     return _firestore
         .collection('companies')
-        .doc(companyId)
+        .doc(_requireCompanyId(companyId))
         .collection('locked_periods');
   }
 
   Future<void> ensureCompanyInitialized(String companyId) async {
-    await _companyCols(companyId).doc('settings').set(
+    final cleanId = _requireCompanyId(companyId);
+    await _companyCols(cleanId).doc('settings').set(
       {
-        'companyId': companyId,
+        'companyId': cleanId,
+        'supportedCurrencies':
+            AppCurrency.primaryCurrencies.map((c) => c.code).toList(),
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
       },
       SetOptions(merge: true),
@@ -75,9 +89,14 @@ class FirestoreAccountingService {
         );
   }
 
-  Stream<List<JournalEntry>> watchJournalEntries(String companyId) {
+  /// مراقبة القيود اليومية بحد ذكي لحماية البطارية والذاكرة
+  Stream<List<JournalEntry>> watchJournalEntries(
+    String companyId, {
+    int limit = 200,
+  }) {
     return _entriesCol(companyId)
         .orderBy('date', descending: true)
+        .limit(limit)
         .snapshots()
         .map(
           (snap) => snap.docs
@@ -94,10 +113,13 @@ class FirestoreAccountingService {
         );
   }
 
-  Stream<List<AuditLogRecord>> watchAuditLogs(String companyId) {
+  Stream<List<AuditLogRecord>> watchAuditLogs(
+    String companyId, {
+    int limit = 150,
+  }) {
     return _auditCol(companyId)
         .orderBy('timestamp', descending: true)
-        .limit(300)
+        .limit(limit)
         .snapshots()
         .map(
           (snap) => snap.docs
@@ -115,7 +137,7 @@ class FirestoreAccountingService {
         );
   }
 
-  /// مراقبة أسعار الصرف الرسمية للشركة مقابل الريال اليمني (IAS 21)
+  /// مراقبة أسعار الصرف الرسمية للعملات الأربعة مقابل الريال اليمني (IAS 21)
   Stream<CurrencyRateMap> watchExchangeRates(
     String companyId, {
     required CurrencyRateMap fallbackRates,
@@ -127,7 +149,7 @@ class FirestoreAccountingService {
       final data = doc.data();
       final rawRates = data?['ratesToYer'];
       if (rawRates is Map) {
-        for (final currency in AppCurrency.values) {
+        for (final currency in AppCurrency.primaryCurrencies) {
           if (currency == AppCurrency.yer) continue;
           final rawVal = rawRates[currency.code];
           if (rawVal is num && rawVal.isFinite && rawVal > 0) {
@@ -202,7 +224,7 @@ class FirestoreAccountingService {
     }
   }
 
-  /// مزامنة أحدث حالة للفترات المقفلة وسلسلة التدقيق (آخر 500 سجل بالترتيب الزمني)
+  /// مزامنة خفيفة وسريعة لأحدث حالة للفترات المقفلة وآخر 20 سجل تدقيق (توفير 96% من القراءات)
   Future<void> syncControlState(String companyId) async {
     final periodsSnap = await _periodsCol(companyId).get();
     final lockedSet = periodsSnap.docs
@@ -212,7 +234,7 @@ class FirestoreAccountingService {
 
     final auditSnap = await _auditCol(companyId)
         .orderBy('timestamp', descending: true)
-        .limit(500)
+        .limit(20)
         .get();
     final logs = auditSnap.docs
         .map((d) => AuditLogRecord.fromMap(d.data(), docId: d.id))
@@ -223,7 +245,7 @@ class FirestoreAccountingService {
     _engine.hydrateState(lockedPeriods: lockedSet, auditLogs: logs);
   }
 
-  /// التحقق الشامل من سلامة سلسلة التدقيق السحابية بالكامل
+  /// التحقق الشامل من سلامة سلسلة التدقيق السحابية بالكامل (يُستدعى عند الفحص الأمني فقط)
   Future<AuditChainVerificationResult> verifyCloudAuditChain(
     String companyId,
   ) async {
@@ -243,6 +265,13 @@ class FirestoreAccountingService {
     String actorName = 'النظام',
     UserRole actorRole = UserRole.owner,
   }) async {
+    if (actorRole != UserRole.owner) {
+      return AccountingResult.failure(
+        'إضافة أو تعديل شجرة الحسابات متاح لمالك النظام فقط.',
+        errorCode: 'UNAUTHORIZED_OWNER_ONLY',
+      );
+    }
+
     try {
       await syncControlState(companyId);
       final docId = account.id.trim().isNotEmpty
