@@ -5,17 +5,42 @@ import 'accounting/accounting_home_screen.dart';
 import 'chat/salalah_chat_screen.dart';
 
 // ==========================================
-// 2. الشاشة الرئيسية
+// 2. الشاشة الرئيسية (البوابة المعمارية)
 // ==========================================
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const Color _goldAccent = Color(0xFFD4AF37);
+  static const Color _chatAccent = Color(0xFF25D366);
+  static const Color _dialogSurface = Color(0xFF141418);
+  static const String _developerUsername = 'admin';
+  static const String _developerPasscode = '7777777777';
+
   int _tapCount = 0;
   DateTime? _lastTapTime;
+
+  String _resolveCurrentUserId() {
+    final user = FirebaseAuth.instance.currentUser;
+    final uid = user?.uid.trim() ?? '';
+    return uid.isNotEmpty ? uid : 'guest_user';
+  }
+
+  String _resolveCurrentUserName() {
+    final user = FirebaseAuth.instance.currentUser;
+    final displayName = user?.displayName?.trim() ?? '';
+    if (displayName.isNotEmpty) return displayName;
+
+    final email = user?.email?.trim() ?? '';
+    if (email.isNotEmpty && email.contains('@')) {
+      return email.split('@').first;
+    }
+    return 'مستخدم صلالة';
+  }
 
   void _handleSecretTap() {
     final now = DateTime.now();
@@ -26,76 +51,135 @@ class _HomeScreenState extends State<HomeScreen> {
       _tapCount++;
     }
     _lastTapTime = now;
-    if (_tapCount == 5) {
+
+    if (_tapCount >= 5) {
       _tapCount = 0;
-      _showLoginDialog();
+      _showDeveloperLoginDialog();
     }
   }
 
-  void _showLoginDialog() {
-    final TextEditingController userController = TextEditingController();
-    final TextEditingController passController = TextEditingController();
-    showDialog(
+  void _openSalalahChat() {
+    final currentUserId = _resolveCurrentUserId();
+    final currentUserName = _resolveCurrentUserName();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SalalahChatScreen(
+          currentUserId: currentUserId,
+          currentUserName: currentUserName,
+        ),
+      ),
+    );
+  }
+
+  void _openAccountingModule() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const AccountingHomeScreen(),
+      ),
+    );
+  }
+
+  Future<void> _signOutCurrentSession() async {
+    await FirebaseAuth.instance.signOut();
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
+  }
+
+  void _showDeveloperLoginDialog() {
+    final userController = TextEditingController();
+    final passController = TextEditingController();
+    String? errorMessage;
+
+    showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF141418),
-        shape: RoundedRectangleBorder(
-          side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        title: const Text(
-          'دخول المطورين',
-          style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: userController,
-              decoration: const InputDecoration(
-                labelText: 'اسم المستخدم',
-                labelStyle: TextStyle(color: Colors.white70),
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: _dialogSurface,
+          shape: RoundedRectangleBorder(
+            side: const BorderSide(color: _goldAccent, width: 1.5),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'دخول المطورين',
+            style: TextStyle(color: _goldAccent, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: userController,
+                textInputAction: TextInputAction.next,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  labelText: 'اسم المستخدم',
+                  labelStyle: TextStyle(color: Colors.white70),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: passController,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  labelText: 'كلمة المرور',
+                  labelStyle: TextStyle(color: Colors.white70),
+                ),
+              ),
+              if (errorMessage != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  errorMessage!,
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 12.5),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                userController.dispose();
+                passController.dispose();
+                Navigator.pop(dialogContext);
+              },
+              child: const Text(
+                'إلغاء',
+                style: TextStyle(color: Colors.redAccent),
               ),
             ),
-            TextField(
-              controller: passController,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'كلمة المرور',
-                labelStyle: TextStyle(color: Colors.white70),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _goldAccent,
+                foregroundColor: Colors.black,
               ),
+              onPressed: () {
+                final enteredUser = userController.text.trim();
+                final enteredPass = passController.text.trim();
+
+                if (enteredUser == _developerUsername &&
+                    enteredPass == _developerPasscode) {
+                  userController.dispose();
+                  passController.dispose();
+                  Navigator.pop(dialogContext);
+                  if (mounted) {
+                    _openAccountingModule();
+                  }
+                } else {
+                  setDialogState(() {
+                    errorMessage = 'بيانات الدخول غير صحيحة.';
+                  });
+                }
+              },
+              child: const Text('دخول'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text(
-              'إلغاء',
-              style: TextStyle(color: Colors.redAccent),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD4AF37),
-              foregroundColor: Colors.black,
-            ),
-            onPressed: () {
-              if (userController.text == 'admin' &&
-                  passController.text == '7777777777') {
-                Navigator.pop(dialogContext);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const AccountingHomeScreen(),
-                  ),
-                );
-              }
-            },
-            child: const Text('دخول'),
-          ),
-        ],
       ),
     );
   }
@@ -108,13 +192,9 @@ class _HomeScreenState extends State<HomeScreen> {
         elevation: 0,
         actions: [
           IconButton(
+            tooltip: 'تسجيل الخروج',
             icon: const Icon(Icons.logout, color: Colors.white54),
-            onPressed: () async {
-              await FirebaseAuth.instance.signOut();
-              try {
-                await GoogleSignIn().signOut();
-              } catch (_) {}
-            },
+            onPressed: _signOutCurrentSession,
           ),
         ],
       ),
@@ -127,18 +207,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      "صلالة للمحاسبة والشات",
+                      'صلالة للمحاسبة والشات',
                       style: TextStyle(
                         fontSize: 32,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFFD4AF37),
+                        color: _goldAccent,
                       ),
                     ),
                     SizedBox(height: 20),
                     Icon(
                       Icons.diamond_outlined,
                       size: 80,
-                      color: Color(0xFFD4AF37),
+                      color: _goldAccent,
                     ),
                   ],
                 ),
@@ -149,63 +229,51 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  GestureDetector(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const SalalahChatScreen(),
-                      ),
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: const Color(0xFF25D366),
-                          width: 1.5,
-                        ),
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: const Text(
-                        'صلالة شات',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF25D366),
-                        ),
-                      ),
-                    ),
+                  _buildPortalActionButton(
+                    label: 'صلالة شات',
+                    borderColor: _chatAccent,
+                    textColor: _chatAccent,
+                    onTap: _openSalalahChat,
                   ),
-                  GestureDetector(
+                  _buildPortalActionButton(
+                    label: 'صلالة للمحاسبة',
+                    borderColor: _goldAccent,
+                    textColor: _goldAccent,
                     onTap: _handleSecretTap,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: const Color(0xFFD4AF37),
-                          width: 1.5,
-                        ),
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: const Text(
-                        'صلالة للمحاسبة',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFD4AF37),
-                        ),
-                      ),
-                    ),
                   ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPortalActionButton({
+    required String label,
+    required Color borderColor,
+    required Color textColor,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 10,
+        ),
+        decoration: BoxDecoration(
+          border: Border.all(color: borderColor, width: 1.5),
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: textColor,
+          ),
         ),
       ),
     );
