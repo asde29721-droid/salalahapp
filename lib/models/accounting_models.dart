@@ -1,15 +1,38 @@
+import 'package:salalahapp/core/financial_core.dart';
+
 enum AppCurrency {
-  yer('YER', 'الريال اليمني', 'ر.ي'),
-  usd('USD', 'الدولار الأمريكي', '\$'),
-  sar('SAR', 'الريال السعودي', 'ر.س'),
-  aed('AED', 'الدرهم الإماراتي', 'د.إ'),
-  eur('EUR', 'اليورو', '€');
+  yer('YER', 'الريال اليمني', 'Yemeni Rial', 'Rial yéménite', 'ر.ي'),
+  sar('SAR', 'الريال السعودي', 'Saudi Riyal', 'Riyal saoudien', 'ر.س'),
+  usd('USD', 'الدولار الأمريكي', 'US Dollar', 'Dollar américain', '\$'),
+  aed('AED', 'الدرهم الإماراتي', 'UAE Dirham', 'Dirham des ÉAU', 'د.إ'),
+  eur('EUR', 'اليورو', 'Euro', 'Euro', '€');
 
   final String code;
   final String arabicName;
+  final String englishName;
+  final String frenchName;
   final String symbol;
 
-  const AppCurrency(this.code, this.arabicName, this.symbol);
+  const AppCurrency(
+    this.code,
+    this.arabicName,
+    this.englishName,
+    this.frenchName,
+    this.symbol,
+  );
+
+  static const List<AppCurrency> primaryCurrencies = [yer, sar, usd];
+
+  String localizedName(String languageCode) {
+    switch (languageCode.toLowerCase()) {
+      case 'en':
+        return englishName;
+      case 'fr':
+        return frenchName;
+      default:
+        return arabicName;
+    }
+  }
 
   static AppCurrency fromCode(String? code) {
     final normalized = (code ?? '').trim().toUpperCase();
@@ -25,7 +48,51 @@ enum AccountType {
   liability,
   equity,
   revenue,
-  expense,
+  expense;
+
+  String localizedName(String languageCode) {
+    switch (languageCode.toLowerCase()) {
+      case 'en':
+        switch (this) {
+          case AccountType.asset:
+            return 'Assets';
+          case AccountType.liability:
+            return 'Liabilities';
+          case AccountType.equity:
+            return 'Equity';
+          case AccountType.revenue:
+            return 'Revenue';
+          case AccountType.expense:
+            return 'Expenses';
+        }
+      case 'fr':
+        switch (this) {
+          case AccountType.asset:
+            return 'Actifs';
+          case AccountType.liability:
+            return 'Passifs';
+          case AccountType.equity:
+            return 'Capitaux propres';
+          case AccountType.revenue:
+            return 'Produits';
+          case AccountType.expense:
+            return 'Charges';
+        }
+      default:
+        switch (this) {
+          case AccountType.asset:
+            return 'الأصول';
+          case AccountType.liability:
+            return 'الالتزامات';
+          case AccountType.equity:
+            return 'حقوق الملكية';
+          case AccountType.revenue:
+            return 'الإيرادات';
+          case AccountType.expense:
+            return 'المصروفات';
+        }
+    }
+  }
 }
 
 enum NormalBalance {
@@ -57,15 +124,21 @@ enum VoucherType {
 
 double _parseDouble(dynamic value, {double fallback = 0.0}) {
   if (value == null) return fallback;
-  if (value is num) return value.toDouble();
-  if (value is String) return double.tryParse(value.trim()) ?? fallback;
+  if (value is num) {
+    final parsed = value.toDouble();
+    return parsed.isFinite ? parsed : fallback;
+  }
+  if (value is String) {
+    final parsed = double.tryParse(value.trim());
+    if (parsed != null && parsed.isFinite) return parsed;
+  }
   return fallback;
 }
 
 int _parseInt(dynamic value, {int fallback = 0}) {
   if (value == null) return fallback;
   if (value is int) return value;
-  if (value is num) return value.toInt();
+  if (value is num && value.isFinite) return value.toInt();
   if (value is String) return int.tryParse(value.trim()) ?? fallback;
   return fallback;
 }
@@ -73,10 +146,11 @@ int _parseInt(dynamic value, {int fallback = 0}) {
 bool _parseBool(dynamic value, {bool fallback = true}) {
   if (value == null) return fallback;
   if (value is bool) return value;
+  if (value is num) return value != 0;
   if (value is String) {
     final lower = value.trim().toLowerCase();
-    if (lower == 'true') return true;
-    if (lower == 'false') return false;
+    if (lower == 'true' || lower == '1') return true;
+    if (lower == 'false' || lower == '0') return false;
   }
   return fallback;
 }
@@ -112,6 +186,15 @@ T _parseEnumByName<T extends Enum>(List<T> values, dynamic raw, T fallback) {
     if (item.name == name) return item;
   }
   return fallback;
+}
+
+bool _listEquals<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 class AccountNode {
@@ -189,7 +272,7 @@ class AccountNode {
       'allowsDirectPosting': allowsDirectPosting,
       'isActive': isActive,
       'costCenterId': costCenterId,
-      'openingBalanceYer': openingBalanceYer,
+      'openingBalanceYer': FinancialMath.roundMoney(openingBalanceYer),
     };
   }
 
@@ -217,12 +300,51 @@ class AccountNode {
         defaultBalance,
       ),
       currency: AppCurrency.fromCode(map['currencyCode'] ?? map['currency']),
-      allowsDirectPosting: map['allowsDirectPosting'] == true,
+      allowsDirectPosting: _parseBool(
+        map['allowsDirectPosting'],
+        fallback: false,
+      ),
       isActive: _parseBool(map['isActive'], fallback: true),
       costCenterId: map['costCenterId']?.toString(),
-      openingBalanceYer: _parseDouble(map['openingBalanceYer'], fallback: 0.0),
+      openingBalanceYer: FinancialMath.roundMoney(
+        _parseDouble(map['openingBalanceYer'], fallback: 0.0),
+      ),
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is AccountNode &&
+        other.id == id &&
+        other.code == code &&
+        other.name == name &&
+        other.level == level &&
+        other.parentId == parentId &&
+        other.type == type &&
+        other.normalBalance == normalBalance &&
+        other.currency == currency &&
+        other.allowsDirectPosting == allowsDirectPosting &&
+        other.isActive == isActive &&
+        other.costCenterId == costCenterId &&
+        other.openingBalanceYer == openingBalanceYer;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        id,
+        code,
+        name,
+        level,
+        parentId,
+        type,
+        normalBalance,
+        currency,
+        allowsDirectPosting,
+        isActive,
+        costCenterId,
+        openingBalanceYer,
+      );
 }
 
 class JournalLine {
@@ -233,6 +355,7 @@ class JournalLine {
   final AppCurrency currency;
   final double exchangeRateToYer;
   final String? lineMemo;
+  final String? costCenterId;
 
   const JournalLine({
     required this.accountId,
@@ -242,20 +365,58 @@ class JournalLine {
     required this.currency,
     required this.exchangeRateToYer,
     this.lineMemo,
+    this.costCenterId,
   });
 
-  double get debitYer => debitForeign * exchangeRateToYer;
-  double get creditYer => creditForeign * exchangeRateToYer;
+  double get debitYer =>
+      FinancialMath.roundMoney(debitForeign * exchangeRateToYer);
+
+  double get creditYer =>
+      FinancialMath.roundMoney(creditForeign * exchangeRateToYer);
+
+  bool get isValidLine {
+    if (!FinancialMath.isFiniteNonNegative(debitForeign) ||
+        !FinancialMath.isFiniteNonNegative(creditForeign)) {
+      return false;
+    }
+    if (!FinancialMath.isFinitePositive(exchangeRateToYer)) return false;
+    final hasDebit = debitForeign > 0;
+    final hasCredit = creditForeign > 0;
+    return hasDebit != hasCredit;
+  }
+
+  JournalLine copyWith({
+    String? accountId,
+    String? accountName,
+    double? debitForeign,
+    double? creditForeign,
+    AppCurrency? currency,
+    double? exchangeRateToYer,
+    String? lineMemo,
+    String? costCenterId,
+  }) {
+    return JournalLine(
+      accountId: accountId ?? this.accountId,
+      accountName: accountName ?? this.accountName,
+      debitForeign: debitForeign ?? this.debitForeign,
+      creditForeign: creditForeign ?? this.creditForeign,
+      currency: currency ?? this.currency,
+      exchangeRateToYer: exchangeRateToYer ?? this.exchangeRateToYer,
+      lineMemo: lineMemo ?? this.lineMemo,
+      costCenterId: costCenterId ?? this.costCenterId,
+    );
+  }
 
   Map<String, dynamic> toMap() {
     return {
       'accountId': accountId,
       'accountName': accountName,
-      'debitForeign': debitForeign,
-      'creditForeign': creditForeign,
+      'debitForeign': FinancialMath.roundMoney(debitForeign),
+      'creditForeign': FinancialMath.roundMoney(creditForeign),
       'currencyCode': currency.code,
-      'exchangeRateToYer': exchangeRateToYer,
+      'exchangeRateToYer': FinancialMath.roundRate(exchangeRateToYer),
       'lineMemo': lineMemo,
+      'costCenterId': costCenterId,
     };
   }
 
@@ -263,13 +424,46 @@ class JournalLine {
     return JournalLine(
       accountId: (map['accountId'] ?? '').toString(),
       accountName: (map['accountName'] ?? '').toString(),
-      debitForeign: _parseDouble(map['debitForeign'], fallback: 0.0),
-      creditForeign: _parseDouble(map['creditForeign'], fallback: 0.0),
+      debitForeign: FinancialMath.roundMoney(
+        _parseDouble(map['debitForeign'], fallback: 0.0),
+      ),
+      creditForeign: FinancialMath.roundMoney(
+        _parseDouble(map['creditForeign'], fallback: 0.0),
+      ),
       currency: AppCurrency.fromCode(map['currencyCode'] ?? map['currency']),
-      exchangeRateToYer: _parseDouble(map['exchangeRateToYer'], fallback: 1.0),
+      exchangeRateToYer: FinancialMath.roundRate(
+        _parseDouble(map['exchangeRateToYer'], fallback: 1.0),
+      ),
       lineMemo: map['lineMemo']?.toString(),
+      costCenterId: map['costCenterId']?.toString(),
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is JournalLine &&
+        other.accountId == accountId &&
+        other.accountName == accountName &&
+        other.debitForeign == debitForeign &&
+        other.creditForeign == creditForeign &&
+        other.currency == currency &&
+        other.exchangeRateToYer == exchangeRateToYer &&
+        other.lineMemo == lineMemo &&
+        other.costCenterId == costCenterId;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        accountId,
+        accountName,
+        debitForeign,
+        creditForeign,
+        currency,
+        exchangeRateToYer,
+        lineMemo,
+        costCenterId,
+      );
 }
 
 class JournalEntry {
@@ -307,11 +501,19 @@ class JournalEntry {
     this.fxDifferenceYer = 0.0,
   });
 
-  double get totalDebitYer =>
-      lines.fold(0.0, (sum, line) => sum + line.debitYer);
-  double get totalCreditYer =>
-      lines.fold(0.0, (sum, line) => sum + line.creditYer);
-  bool get isBalancedYer => (totalDebitYer - totalCreditYer).abs() < 0.0001;
+  double get totalDebitYer => FinancialMath.roundMoney(
+        lines.fold(0.0, (sum, line) => sum + line.debitYer),
+      );
+
+  double get totalCreditYer => FinancialMath.roundMoney(
+        lines.fold(0.0, (sum, line) => sum + line.creditYer),
+      );
+
+  double get imbalanceYer =>
+      FinancialMath.roundMoney((totalDebitYer - totalCreditYer).abs());
+
+  bool get isBalancedYer =>
+      FinancialMath.isBalanced(totalDebitYer, totalCreditYer);
 
   JournalEntry copyWith({
     String? id,
@@ -365,7 +567,7 @@ class JournalEntry {
       'postedAt': postedAt?.toIso8601String(),
       'reversalOfEntryId': reversalOfEntryId,
       'reversedByEntryId': reversedByEntryId,
-      'fxDifferenceYer': fxDifferenceYer,
+      'fxDifferenceYer': FinancialMath.roundMoney(fxDifferenceYer),
     };
   }
 
@@ -401,9 +603,51 @@ class JournalEntry {
       postedAt: _parseNullableDateTime(map['postedAt']),
       reversalOfEntryId: map['reversalOfEntryId']?.toString(),
       reversedByEntryId: map['reversedByEntryId']?.toString(),
-      fxDifferenceYer: _parseDouble(map['fxDifferenceYer'], fallback: 0.0),
+      fxDifferenceYer: FinancialMath.roundMoney(
+        _parseDouble(map['fxDifferenceYer'], fallback: 0.0),
+      ),
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is JournalEntry &&
+        other.id == id &&
+        other.referenceNumber == referenceNumber &&
+        other.date == date &&
+        other.voucherType == voucherType &&
+        other.description == description &&
+        other.documentRef == documentRef &&
+        _listEquals(other.lines, lines) &&
+        other.status == status &&
+        other.createdBy == createdBy &&
+        other.createdAt == createdAt &&
+        other.postedBy == postedBy &&
+        other.postedAt == postedAt &&
+        other.reversalOfEntryId == reversalOfEntryId &&
+        other.reversedByEntryId == reversedByEntryId &&
+        other.fxDifferenceYer == fxDifferenceYer;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        id,
+        referenceNumber,
+        date,
+        voucherType,
+        description,
+        documentRef,
+        Object.hashAll(lines),
+        status,
+        createdBy,
+        createdAt,
+        postedBy,
+        postedAt,
+        reversalOfEntryId,
+        reversedByEntryId,
+        fxDifferenceYer,
+      );
 }
 
 class InventoryItem {
@@ -427,7 +671,8 @@ class InventoryItem {
     required this.preferredCurrency,
   });
 
-  double get totalStockValueYer => quantityOnHand * weightedAvgCostYer;
+  double get totalStockValueYer =>
+      FinancialMath.roundMoney(quantityOnHand * weightedAvgCostYer);
 
   InventoryItem copyWith({
     String? id,
@@ -457,27 +702,60 @@ class InventoryItem {
       'sku': sku,
       'name': name,
       'unit': unit,
-      'quantityOnHand': quantityOnHand,
-      'weightedAvgCostYer': weightedAvgCostYer,
-      'salePriceYer': salePriceYer,
+      'quantityOnHand': FinancialMath.roundQuantity(quantityOnHand),
+      'weightedAvgCostYer': FinancialMath.roundMoney(weightedAvgCostYer),
+      'salePriceYer': FinancialMath.roundMoney(salePriceYer),
       'preferredCurrencyCode': preferredCurrency.code,
     };
   }
 
   factory InventoryItem.fromMap(Map<String, dynamic> map, {String? docId}) {
+    final parsedUnit = (map['unit'] ?? '').toString().trim();
     return InventoryItem(
       id: (map['id'] ?? docId ?? '').toString(),
       sku: (map['sku'] ?? '').toString(),
       name: (map['name'] ?? '').toString(),
-      unit: (map['unit'] ?? 'وحدة').toString(),
-      quantityOnHand: _parseDouble(map['quantityOnHand'], fallback: 0.0),
-      weightedAvgCostYer: _parseDouble(map['weightedAvgCostYer'], fallback: 0.0),
-      salePriceYer: _parseDouble(map['salePriceYer'], fallback: 0.0),
+      unit: parsedUnit.isEmpty ? 'وحدة' : parsedUnit,
+      quantityOnHand: FinancialMath.roundQuantity(
+        _parseDouble(map['quantityOnHand'], fallback: 0.0),
+      ),
+      weightedAvgCostYer: FinancialMath.roundMoney(
+        _parseDouble(map['weightedAvgCostYer'], fallback: 0.0),
+      ),
+      salePriceYer: FinancialMath.roundMoney(
+        _parseDouble(map['salePriceYer'], fallback: 0.0),
+      ),
       preferredCurrency: AppCurrency.fromCode(
         map['preferredCurrencyCode'] ?? map['preferredCurrency'],
       ),
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is InventoryItem &&
+        other.id == id &&
+        other.sku == sku &&
+        other.name == name &&
+        other.unit == unit &&
+        other.quantityOnHand == quantityOnHand &&
+        other.weightedAvgCostYer == weightedAvgCostYer &&
+        other.salePriceYer == salePriceYer &&
+        other.preferredCurrency == preferredCurrency;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        id,
+        sku,
+        name,
+        unit,
+        quantityOnHand,
+        weightedAvgCostYer,
+        salePriceYer,
+        preferredCurrency,
+      );
 }
 
 class AuditLogRecord {
@@ -538,54 +816,9 @@ class AuditLogRecord {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
-      'timestamp': timestamp.toIso8601String(),
+      'timestamp': timestamp.toUtc().toIso8601String(),
       'actorId': actorId,
       'actorName': actorName,
       'actorRole': actorRole.name,
       'action': action,
-      'entityType': entityType,
-      'entityId': entityId,
-      'details': details,
-      'previousHash': previousHash,
-      'entryHash': entryHash,
-    };
-  }
-
-  factory AuditLogRecord.fromMap(Map<String, dynamic> map, {String? docId}) {
-    return AuditLogRecord(
-      id: (map['id'] ?? docId ?? '').toString(),
-      timestamp: _parseDateTime(map['timestamp']),
-      actorId: (map['actorId'] ?? '').toString(),
-      actorName: (map['actorName'] ?? '').toString(),
-      actorRole: _parseEnumByName(
-        UserRole.values,
-        map['actorRole'],
-        UserRole.employee,
-      ),
-      action: (map['action'] ?? '').toString(),
-      entityType: (map['entityType'] ?? '').toString(),
-      entityId: (map['entityId'] ?? '').toString(),
-      details: (map['details'] ?? '').toString(),
-      previousHash: map['previousHash']?.toString(),
-      entryHash: map['entryHash']?.toString(),
-    );
-  }
-}
-
-class AccountingResult<T> {
-  final bool isSuccess;
-  final T? data;
-  final String? errorMessage;
-
-  const AccountingResult._({
-    required this.isSuccess,
-    this.data,
-    this.errorMessage,
-  });
-
-  factory AccountingResult.success(T data) =>
-      AccountingResult._(isSuccess: true, data: data);
-
-  factory AccountingResult.failure(String message) =>
-      AccountingResult._(isSuccess: false, errorMessage: message);
-}
+      'entityType
