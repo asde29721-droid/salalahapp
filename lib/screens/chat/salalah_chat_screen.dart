@@ -6,9 +6,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../news/news_screen.dart';
 import 'chat_room_screen.dart';
 
-// ==========================================
-// 3. شاشة صلالة شات (منفصلة معمارياً عن المحاسبة)
-// ==========================================
 class SalalahChatScreen extends StatefulWidget {
   final String? currentUserId;
   final String? currentUserName;
@@ -232,7 +229,7 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
   }
 
   Widget _buildUsersList(String activeUserId) {
-    return StreamBuilder<QuerySnapshot>>(
+    return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance.collection('users').snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -270,8 +267,8 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
           itemCount: users.length,
           itemBuilder: (context, index) {
             final userDoc = users[index];
-            final data = userDoc.data();
-            final email = (data['email'] as String?)?.trim() ?? '';
+            final data = userDoc.data() as Map<String, dynamic>?;
+            final email = (data?['email'] as String?)?.trim() ?? '';
             final displayTitle =
                 email.isNotEmpty ? email : 'مستخدم غير معروف';
             final initial =
