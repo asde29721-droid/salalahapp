@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase/supabase.dart';
 
 class SupabaseStorageService {
   static const String supabaseUrl = 'https://itfytaaehjjsfuasssxc.supabase.co';
@@ -8,15 +8,15 @@ class SupabaseStorageService {
       'sb_publishable_iow6Ne-e-ohIZHhk0QIUbg_nnQXasz5';
   static const String bucketName = 'chat_media';
 
+  static SupabaseClient? _client;
+
   /// تهيئة الاتصال بـ Supabase عند تشغيل التطبيق
   static Future<void> initialize() async {
-    await Supabase.initialize(
-      url: supabaseUrl,
-      anonKey: supabaseAnonKey,
-    );
+    _client ??= SupabaseClient(supabaseUrl, supabaseAnonKey);
   }
 
-  static SupabaseClient get client => Supabase.instance.client;
+  static SupabaseClient get client =>
+      _client ??= SupabaseClient(supabaseUrl, supabaseAnonKey);
 
   /// رفع ملف (صوت أو فيديو) وإرجاع الرابط العام المباشر للتشغيل
   static Future<String> uploadMediaFile({
