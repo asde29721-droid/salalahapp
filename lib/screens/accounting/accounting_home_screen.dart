@@ -69,7 +69,6 @@ class _AccountingHomeScreenState extends State<AccountingHomeScreen> {
         List<InventoryItem>.from(widget.initialInventoryItems ?? const []);
 
     _exchangeRatesToYer = <AppCurrency, double>{
-      AppCurrency.yer: 1.0,
       AppCurrency.sar: 1.0,
       AppCurrency.usd: 1.0,
       AppCurrency.aed: 1.0,
