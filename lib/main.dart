@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 import 'package:salalahapp/screens/portal/salalah_portal_screen.dart';
+import 'package:salalahapp/services/supabase_storage_service.dart';
 
 void main() {
   runZonedGuarded<Future<void>>(
@@ -19,7 +20,7 @@ void main() {
               padding: const EdgeInsets.all(16),
               child: SingleChildScrollView(
                 child: SelectableText(
-                  'خطأ في الواجهة:\n${details.exceptionAsString()}',
+                  'خطأ في الواجهة:\n\${details.exceptionAsString()}',
                   textDirection: TextDirection.ltr,
                   style: const TextStyle(color: Colors.amberAccent, fontSize: 13),
                 ),
@@ -39,6 +40,12 @@ void main() {
         await Firebase.initializeApp();
       } catch (e, stack) {
         BootTestState.error.value = 'Firebase Init Error:\n$e\n$stack';
+      }
+
+      try {
+        await SupabaseStorageService.initialize();
+      } catch (e, stack) {
+        debugPrint('Supabase Init Error:\n$e\n$stack');
       }
 
       runApp(const SalalahAccountingApp());
@@ -138,79 +145,3 @@ class SalalahAccountingApp extends StatelessWidget {
         level: 3,
         isActive: true,
         allowsDirectPosting: true,
-      ),
-    ];
-  }
-
-  static const Map<AppCurrency, double> _defaultRatesToYer = {
-    AppCurrency.yer: 1.0,
-    AppCurrency.sar: 1.0,
-    AppCurrency.usd: 1.0,
-    AppCurrency.aed: 1.0,
-    AppCurrency.eur: 1.0,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final baseDark = ThemeData.dark();
-
-    return MaterialApp(
-      title: 'صلالة للمحاسبة والشات',
-      debugShowCheckedModeBanner: false,
-      theme: baseDark.copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0A0A0C),
-        textTheme: GoogleFonts.cairoTextTheme(baseDark.textTheme),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFFD4AF37),
-          secondary: Color(0xFF00A884),
-          surface: Color(0xFF141820),
-        ),
-      ),
-      home: ValueListenableBuilder<String?>(
-        valueListenable: BootTestState.error,
-        builder: (context, err, _) {
-          if (err != null) {
-            return Scaffold(
-              backgroundColor: const Color(0xFF0A0A0C),
-              body: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: SingleChildScrollView(
-                    child: SelectableText(
-                      err,
-                      textDirection: TextDirection.ltr,
-                      style: const TextStyle(color: Colors.redAccent, fontSize: 13),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }
-
-          return StreamBuilder<User?>(
-            stream: FirebaseAuth.instance.authStateChanges(),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Scaffold(
-                  backgroundColor: Color(0xFF0A0A0C),
-                  body: Center(
-                    child: CircularProgressIndicator(color: Color(0xFFD4AF37)),
-                  ),
-                );
-              }
-              final user = snapshot.data;
-              if (user == null) {
-                return const SalalahAuthScreen();
-              }
-              return SalalahPortalScreen(
-                user: user,
-                defaultAccounts: _defaultChartOfAccounts(),
-                defaultRatesToYer: _defaultRatesToYer,
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
