@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../services/chat_service.dart';
@@ -68,10 +69,11 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
           );
         }
-        return StreamBuilder<DocumentSnapshot>>(
+        return StreamBuilder<DocumentSnapshot>(
           stream: chatService.userStatusStream(receiverId),
           builder: (context, userSnap) {
-            final data = userSnap.data?.data();
+            final raw = userSnap.data?.data();
+            final data = raw is Map<String, dynamic> ? raw : null;
             if (data?['isOnline'] == true) {
               return const Text(
                 'متصل الآن',
