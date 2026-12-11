@@ -35,7 +35,7 @@ class VoucherOfflineBanner extends StatelessWidget {
               child: Row(
                 children: [
                   Icon(
-                    isOnline ? Icons.cloud_upload_outlined : Icons.wifi_off,
+                    isOnline ? Icons.sync : Icons.wifi_off,
                     color: _gold,
                     size: 18,
                   ),
@@ -43,8 +43,8 @@ class VoucherOfflineBanner extends StatelessWidget {
                   Expanded(
                     child: Text(
                       !isOnline
-                          ? 'وضع عدم الاتصال نشط • القيود الجديدة تُحفظ مشفّرة محلياً ($pendingCount بانتظار المزامنة).'
-                          : 'يوجد $pendingCount قيد محفوظ في الخزنة المشفّرة بانتظار الترحيل للسحابة.',
+                          ? 'وضع عدم الاتصال نشط • القيود الجديدة تُحفظ مؤقتاً ($pendingCount بانتظار المزامنة).'
+                          : 'يوجد $pendingCount قيد محفوظ مؤقتاً بانتظار المزامنة والاعتماد.',
                       style: GoogleFonts.cairo(color: Colors.white, fontSize: 12),
                     ),
                   ),
