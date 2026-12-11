@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 import 'package:salalahapp/services/accounting_service.dart';
 import 'package:salalahapp/services/firestore_accounting_service.dart';
+import 'package:salalahapp/services/offline_outbox_service.dart';
 import 'package:salalahapp/widgets/accounting/journal_line_editor.dart';
 
 class JournalVoucherScreen extends StatefulWidget {
@@ -40,6 +41,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
   final _refController = TextEditingController();
   final _docRefController = TextEditingController();
   final _descController = TextEditingController();
+  final OfflineOutboxService _outboxService = OfflineOutboxService();
 
   VoucherType _voucherType = VoucherType.journal;
   DateTime _entryDate = DateTime.now();
@@ -74,11 +76,29 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
         .listen((list) {
       if (mounted) setState(() => _entries = list);
     });
+    unawaited(
+      _outboxService.initialize(
+        onSyncEntry: (companyId, entry) async {
+          final res = await widget.firestoreService.postAndPersistEntry(
+            companyId: companyId,
+            entry: entry,
+            accountsById: _accountsById,
+            actorId: widget.actorId,
+            actorName: widget.actorName,
+            actorRole: widget.currentRole,
+          );
+          if (!res.isSuccess) {
+            throw Exception(res.errorMessage ?? 'تعذر مزامنة القيد.');
+          }
+        },
+      ),
+    );
   }
 
   @override
   void dispose() {
     _entriesSub?.cancel();
+    unawaited(_outboxService.dispose());
     _refController.dispose();
     _docRefController.dispose();
     _descController.dispose();
@@ -269,6 +289,16 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
     return result == true;
   }
 
+  Future<void> _syncNow() async {
+    final count = await _outboxService.syncPendingEntries();
+    if (!mounted) return;
+    if (count > 0) {
+      _showSnack('تمت مزامنة وترحيل $count قيد من الخزنة المشفّرة بنجاح.');
+    } else {
+      _showSnack('لا توجد قيود جاهزة للمزامنة حالياً.', isError: true);
+    }
+  }
+
   Future<void> _submitAndPostEntry() async {
     if (_isSubmitting) return;
     final refNum = _refController.text.trim();
@@ -321,7 +351,31 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
       createdAt: DateTime.now(),
     );
 
+    if (!entry.isBalancedYer || !lines.every((l) => l.isValidLine)) {
+      _showSnack('يرجى التأكد من توازن القيد وصحة مبالغ السطور.', isError: true);
+      return;
+    }
+
     setState(() => _isSubmitting = true);
+    final isOnline = await _outboxService.checkIsOnline();
+
+    if (!isOnline) {
+      await _outboxService.enqueueEntry(
+        companyId: widget.companyId,
+        entry: entry,
+      );
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _refController.clear();
+      _docRefController.clear();
+      _descController.clear();
+      setState(_resetDraftLines);
+      _showSnack(
+        'تم حفظ القيد $refNum في الخزنة المشفّرة (بدون إنترنت) وسيُرحّل تلقائياً فور عودة الاتصال.',
+      );
+      return;
+    }
+
     final res = await widget.firestoreService.postAndPersistEntry(
       companyId: widget.companyId,
       entry: entry,
@@ -448,6 +502,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
         body: ListView(
           padding: const EdgeInsets.all(14),
           children: [
+            _buildOfflineStatusBanner(),
             _buildPeriodBanner(periodKey, isLocked),
             const SizedBox(height: 12),
             _buildVoucherHeaderCard(),
@@ -476,6 +531,59 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildOfflineStatusBanner() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _outboxService.isOnlineNotifier,
+      builder: (context, isOnline, _) {
+        return ValueListenableBuilder<int>(
+          valueListenable: _outboxService.pendingCountNotifier,
+          builder: (context, pendingCount, _) {
+            if (isOnline && pendingCount == 0) return const SizedBox.shrink();
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: _gold.withAlpha(32),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _gold.withAlpha(140)),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isOnline ? Icons.cloud_upload_outlined : Icons.wifi_off,
+                    color: _gold,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      !isOnline
+                          ? 'وضع عدم الاتصال نشط • القيود الجديدة تُحفظ مشفّرة محلياً ($pendingCount بانتظار المزامنة).'
+                          : 'يوجد $pendingCount قيد محفوظ في الخزنة المشفّرة بانتظار الترحيل للسحابة.',
+                      style: GoogleFonts.cairo(color: Colors.white, fontSize: 12),
+                    ),
+                  ),
+                  if (isOnline && pendingCount > 0)
+                    TextButton(
+                      onPressed: _syncNow,
+                      child: Text(
+                        'مزامنة الآن',
+                        style: GoogleFonts.cairo(
+                          color: _gold,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -678,7 +786,7 @@ class _JournalVoucherScreenState extends State<JournalVoucherScreen> {
                 isLocked
                     ? 'الفترة مقفلة — الترحيل متوقف'
                     : _isSubmitting
-                        ? 'جاري الترحيل...'
+                        ? 'جاري الحفظ...'
                         : 'ترحيل واعتماد القيد المحاسبي',
                 style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
               ),
