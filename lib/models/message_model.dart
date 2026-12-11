@@ -18,6 +18,11 @@ class MessageModel {
   final String? replyToId;
   final String? replyToText;
   final String? replyToSender;
+  final bool isForwarded;
+  final bool isPinned;
+  final DateTime? pinnedAt;
+  final String? pinnedBy;
+  final List<String> starredBy;
   final DateTime? timestamp;
 
   const MessageModel({
@@ -38,6 +43,11 @@ class MessageModel {
     this.replyToId,
     this.replyToText,
     this.replyToSender,
+    this.isForwarded = false,
+    this.isPinned = false,
+    this.pinnedAt,
+    this.pinnedBy,
+    this.starredBy = const [],
     this.timestamp,
   });
 
@@ -46,10 +56,16 @@ class MessageModel {
     return deletedFor.contains(userId);
   }
 
+  bool isStarredByUser(String userId) {
+    if (userId.isEmpty) return false;
+    return starredBy.contains(userId);
+  }
+
   factory MessageModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? const {};
     final rawTimestamp = data['timestamp'];
     final rawEditedAt = data['editedAt'];
+    final rawPinnedAt = data['pinnedAt'];
 
     final rawReactions = data['reactions'];
     final parsedReactions = <String, String>{};
@@ -64,6 +80,11 @@ class MessageModel {
     final rawDeletedFor = data['deletedFor'];
     final parsedDeletedFor = rawDeletedFor is List
         ? rawDeletedFor.map((e) => e.toString()).toList()
+        : const <String>[];
+
+    final rawStarredBy = data['starredBy'];
+    final parsedStarredBy = rawStarredBy is List
+        ? rawStarredBy.map((e) => e.toString()).toList()
         : const <String>[];
 
     return MessageModel(
@@ -84,6 +105,11 @@ class MessageModel {
       replyToId: data['replyToId'] as String?,
       replyToText: data['replyToText'] as String?,
       replyToSender: data['replyToSender'] as String?,
+      isForwarded: data['isForwarded'] == true,
+      isPinned: data['isPinned'] == true,
+      pinnedAt: rawPinnedAt is Timestamp ? rawPinnedAt.toDate() : null,
+      pinnedBy: data['pinnedBy'] as String?,
+      starredBy: parsedStarredBy,
       timestamp: rawTimestamp is Timestamp ? rawTimestamp.toDate() : null,
     );
   }
@@ -106,6 +132,11 @@ class MessageModel {
       if (replyToId != null) 'replyToId': replyToId,
       if (replyToText != null) 'replyToText': replyToText,
       if (replyToSender != null) 'replyToSender': replyToSender,
+      'isForwarded': isForwarded,
+      'isPinned': isPinned,
+      if (pinnedAt != null) 'pinnedAt': Timestamp.fromDate(pinnedAt!),
+      if (pinnedBy != null) 'pinnedBy': pinnedBy,
+      if (starredBy.isNotEmpty) 'starredBy': starredBy,
       'timestamp': timestamp != null
           ? Timestamp.fromDate(timestamp!)
           : FieldValue.serverTimestamp(),
