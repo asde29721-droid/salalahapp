@@ -9,20 +9,29 @@ import 'voice_message_player.dart';
 class MessageBubble extends StatelessWidget {
   final MessageModel message;
   final bool isMe;
+  final String? currentUserId;
   final VoidCallback? onReply;
   final VoidCallback? onDelete;
+  final VoidCallback? onDeleteForMe;
+  final VoidCallback? onEdit;
+  final ValueChanged<String>? onReact;
 
   const MessageBubble({
     super.key,
     required this.message,
     required this.isMe,
+    this.currentUserId,
     this.onReply,
     this.onDelete,
+    this.onDeleteForMe,
+    this.onEdit,
+    this.onReact,
   });
 
   static const Color _myBubbleDark = Color(0xFF005C4B);
   static const Color _otherBubbleDark = Color(0xFF1F2C34);
   static const Color _gold = Color(0xFFD4AF37);
+  static const List<String> _quickEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
   bool get _isHdMedia {
     final text = message.message.trim();
@@ -84,6 +93,8 @@ class MessageBubble extends StatelessWidget {
   void _showMessageActions(BuildContext context) {
     final copyableText =
         message.type == 'text' ? message.message : _mediaCaption;
+    final myReaction =
+        currentUserId != null ? message.reactions[currentUserId] : null;
 
     showModalBottomSheet<void>(
       context: context,
@@ -98,6 +109,41 @@ class MessageBubble extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (!message.isDeleted && onReact != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: _quickEmojis.map((emoji) {
+                        final isSelected = myReaction == emoji;
+                        return InkWell(
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            onReact?.call(emoji);
+                          },
+                          borderRadius: BorderRadius.circular(24),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? _gold.withOpacity(0.25)
+                                  : Colors.white10,
+                              shape: BoxShape.circle,
+                              border: isSelected
+                                  ? Border.all(color: _gold, width: 1.2)
+                                  : null,
+                            ),
+                            child: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 22),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                if (!message.isDeleted && onReact != null)
+                  const Divider(color: Colors.white12, height: 12),
                 if (!message.isDeleted && onReply != null)
                   ListTile(
                     leading: const Icon(Icons.reply_rounded, color: _gold),
@@ -108,6 +154,21 @@ class MessageBubble extends StatelessWidget {
                     onTap: () {
                       Navigator.pop(ctx);
                       onReply?.call();
+                    },
+                  ),
+                if (isMe &&
+                    !message.isDeleted &&
+                    message.type == 'text' &&
+                    onEdit != null)
+                  ListTile(
+                    leading: const Icon(Icons.edit_rounded, color: _gold),
+                    title: const Text(
+                      'تعديل الرسالة',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      onEdit?.call();
                     },
                   ),
                 if (!message.isDeleted && copyableText.isNotEmpty)
@@ -124,6 +185,21 @@ class MessageBubble extends StatelessWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('تم نسخ الرسالة')),
                       );
+                    },
+                  ),
+                if (onDeleteForMe != null)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.visibility_off_outlined,
+                      color: Colors.orangeAccent,
+                    ),
+                    title: const Text(
+                      'حذف لدي فقط',
+                      style: TextStyle(color: Colors.orangeAccent),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      onDeleteForMe?.call();
                     },
                   ),
                 if (isMe && !message.isDeleted && onDelete != null)
@@ -146,6 +222,50 @@ class MessageBubble extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildReactionsBar() {
+    if (message.isDeleted || message.reactions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final counts = <String, int>{};
+    for (final emoji in message.reactions.values) {
+      counts[emoji] = (counts[emoji] ?? 0) + 1;
+    }
+    final myReaction =
+        currentUserId != null ? message.reactions[currentUserId] : null;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 2),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: counts.entries.map((entry) {
+          final isMine = myReaction == entry.key;
+          return GestureDetector(
+            onTap: onReact != null ? () => onReact!(entry.key) : null,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: isMine
+                    ? _gold.withOpacity(0.22)
+                    : const Color(0xFF141F26),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isMine ? _gold : Colors.white24,
+                  width: 0.9,
+                ),
+              ),
+              child: Text(
+                entry.value > 1 ? '${entry.key} ${entry.value}' : entry.key,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
@@ -347,102 +467,122 @@ class MessageBubble extends StatelessWidget {
       ),
       child: Align(
         alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-        child: GestureDetector(
-          onLongPress: () => _showMessageActions(context),
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.of(context).size.width * 0.78,
-            ),
-            decoration: BoxDecoration(
-              color: isMe ? _myBubbleDark : _otherBubbleDark,
-              borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(14),
-                topRight: const Radius.circular(14),
-                bottomLeft: isMe
-                    ? const Radius.circular(14)
-                    : const Radius.circular(4),
-                bottomRight: isMe
-                    ? const Radius.circular(4)
-                    : const Radius.circular(14),
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x24000000),
-                  blurRadius: 3,
-                  offset: Offset(0, 1),
+        child: Column(
+          crossAxisAlignment:
+              isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GestureDetector(
+              onLongPress: () => _showMessageActions(context),
+              child: Container(
+                margin: const EdgeInsets.only(top: 4, bottom: 2),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.of(context).size.width * 0.78,
                 ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (hasReply)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.black26,
-                      borderRadius: BorderRadius.circular(8),
-                      border: const Border(
-                        right: BorderSide(color: _gold, width: 3),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          message.replyToSender ?? 'رد',
-                          style: const TextStyle(
-                            color: _gold,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Text(
-                          message.replyToText ?? '',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
+                decoration: BoxDecoration(
+                  color: isMe ? _myBubbleDark : _otherBubbleDark,
+                  borderRadius: BorderRadius.only(
+                    topLeft: const Radius.circular(14),
+                    topRight: const Radius.circular(14),
+                    bottomLeft: isMe
+                        ? const Radius.circular(14)
+                        : const Radius.circular(4),
+                    bottomRight: isMe
+                        ? const Radius.circular(4)
+                        : const Radius.circular(14),
                   ),
-                _buildBodyContent(context, _mediaCaption),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    if (timeText.isNotEmpty)
-                      Text(
-                        timeText,
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 10.5,
-                        ),
-                      ),
-                    if (isMe) ...[
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.done_all_rounded,
-                        size: 15,
-                        color: message.isRead
-                            ? const Color(0xFF53BDEB)
-                            : Colors.white54,
-                      ),
-                    ],
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x24000000),
+                      blurRadius: 3,
+                      offset: Offset(0, 1),
+                    ),
                   ],
                 ),
-              ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (hasReply)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.black26,
+                          borderRadius: BorderRadius.circular(8),
+                          border: const Border(
+                            right: BorderSide(color: _gold, width: 3),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              message.replyToSender ?? 'رد',
+                              style: const TextStyle(
+                                color: _gold,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              message.replyToText ?? '',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    _buildBodyContent(context, _mediaCaption),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (message.isEdited && !message.isDeleted) ...[
+                          const Text(
+                            'معدلة',
+                            style: TextStyle(
+                              color: Colors.white60,
+                              fontSize: 10,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        if (timeText.isNotEmpty)
+                          Text(
+                            timeText,
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        if (isMe) ...[
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.done_all_rounded,
+                            size: 15,
+                            color: message.isRead
+                                ? const Color(0xFF53BDEB)
+                                : Colors.white54,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
+            _buildReactionsBar(),
+          ],
         ),
       ),
     );
