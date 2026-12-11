@@ -1,5 +1,200 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/salalah_theme.dart';
+
+class ForwardTargetUser {
+  final String uid;
+  final String name;
+  final String email;
+
+  const ForwardTargetUser({
+    required this.uid,
+    required this.name,
+    required this.email,
+  });
+}
+
+Future<ForwardTargetUser?> showForwardTargetDialog({
+  required BuildContext context,
+  required String currentUserId,
+  String? excludeUserId,
+  int messagesCount = 1,
+}) async {
+  String searchQuery = '';
+
+  return showDialog<ForwardTargetUser>(
+    context: context,
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (innerCtx, setLocalState) {
+          final titleText = messagesCount > 1
+              ? 'إعادة توجيه ($messagesCount رسائل)'
+              : 'إعادة توجيه الرسالة إلى';
+
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              backgroundColor: SalalahTheme.surfaceDark,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: SalalahTheme.gold.withOpacity(0.45)),
+              ),
+              title: Text(
+                titleText,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 340,
+                child: Column(
+                  children: [
+                    TextField(
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث عن مستخدم...',
+                        hintStyle: const TextStyle(color: Colors.white54),
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          color: SalalahTheme.gold,
+                        ),
+                        filled: true,
+                        fillColor: SalalahTheme.bgDark,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                      onChanged: (val) =>
+                          setLocalState(() => searchQuery = val.trim().toLowerCase()),
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: StreamBuilder<QuerySnapshot>(
+                        stream: FirebaseFirestore.instance
+                            .collection('users')
+                            .snapshots(),
+                        builder: (snapCtx, snap) {
+                          if (snap.connectionState == ConnectionState.waiting) {
+                            return const Center(
+                              child: CircularProgressIndicator(
+                                color: SalalahTheme.gold,
+                              ),
+                            );
+                          }
+                          final docs = snap.data?.docs ?? const [];
+                          final targets = docs
+                              .where((d) =>
+                                  d.id != currentUserId && d.id != excludeUserId)
+                              .map((d) {
+                            final data =
+                                d.data() as Map<String, dynamic>? ?? const {};
+                            final email = (data['email'] as String?) ?? '';
+                            final rawName = (data['name'] as String?) ??
+                                (data['displayName'] as String?) ??
+                                '';
+                            final name = rawName.trim().isNotEmpty
+                                ? rawName.trim()
+                                : (email.isNotEmpty
+                                    ? email.split('@').first
+                                    : d.id);
+                            return ForwardTargetUser(
+                              uid: d.id,
+                              name: name,
+                              email: email,
+                            );
+                          })
+                              .where((u) {
+                            if (searchQuery.isEmpty) return true;
+                            return u.name.toLowerCase().contains(searchQuery) ||
+                                u.email.toLowerCase().contains(searchQuery);
+                          }).toList();
+
+                          if (targets.isEmpty) {
+                            return const Center(
+                              child: Text(
+                                'لا توجد محادثات متاحة للتوجيه',
+                                style: TextStyle(color: Colors.white60),
+                              ),
+                            );
+                          }
+
+                          return ListView.separated(
+                            itemCount: targets.length,
+                            separatorBuilder: (_, __) => const Divider(
+                              color: Colors.white12,
+                              height: 1,
+                            ),
+                            itemBuilder: (_, idx) {
+                              final user = targets[idx];
+                              return ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor:
+                                      SalalahTheme.gold.withOpacity(0.18),
+                                  child: Text(
+                                    user.name.isNotEmpty
+                                        ? user.name.characters.first
+                                        : '؟',
+                                    style: const TextStyle(
+                                      color: SalalahTheme.gold,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                title: Text(
+                                  user.name,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: user.email.isNotEmpty
+                                    ? Text(
+                                        user.email,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white54,
+                                          fontSize: 12,
+                                        ),
+                                      )
+                                    : null,
+                                trailing: const Icon(
+                                  Icons.send_rounded,
+                                  color: SalalahTheme.gold,
+                                  size: 20,
+                                ),
+                                onTap: () => Navigator.pop(innerCtx, user),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(innerCtx),
+                  child:
+                      const Text('إلغاء', style: TextStyle(color: Colors.white70)),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    },
+  );
+}
 
 Future<String?> showEditMessageDialog({
   required BuildContext context,
