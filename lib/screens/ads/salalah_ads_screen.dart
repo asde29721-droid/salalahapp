@@ -10,6 +10,41 @@ class _AdCategory {
   const _AdCategory(this.id, this.label, this.icon);
 }
 
+class _AdItem {
+  final String title;
+  final String subtitle;
+  final String location;
+  final String category;
+  final String phone;
+  final String whatsapp;
+  final int views;
+  final bool featured;
+
+  const _AdItem({
+    required this.title,
+    required this.subtitle,
+    required this.location,
+    required this.category,
+    required this.phone,
+    required this.whatsapp,
+    required this.views,
+    required this.featured,
+  });
+
+  factory _AdItem.fromMap(Map<String, dynamic> map) {
+    return _AdItem(
+      title: '${map['title'] ?? ''}',
+      subtitle: '${map['subtitle'] ?? ''}',
+      location: '${map['location'] ?? 'حضرموت'}',
+      category: '${map['category'] ?? 'services'}',
+      phone: '${map['phone'] ?? '+601169121455'}',
+      whatsapp: '${map['whatsapp'] ?? '601169121455'}',
+      views: (map['views'] is num) ? (map['views'] as num).toInt() : 0,
+      featured: map['featured'] == true,
+    );
+  }
+}
+
 class SalalahAdsScreen extends StatefulWidget {
   const SalalahAdsScreen({super.key});
 
@@ -34,37 +69,37 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
     _AdCategory('food', 'أغذية وتوريدات', Icons.local_shipping_outlined),
   ];
 
-  static const List> _sampleAds = [
-    {
-      'title': 'مجموعة صلالة للتجارة والتوريدات الغذائية',
-      'subtitle': 'توريد المواد الغذائية والسلع الاستهلاكية بالجملة',
-      'location': 'المكلا - حضرموت',
-      'category': 'food',
-      'phone': '+601169121455',
-      'whatsapp': '601169121455',
-      'views': 4200,
-      'featured': true,
-    },
-    {
-      'title': 'معرض النخبة للسيارات والمعدات الثقيلة',
-      'subtitle': 'استيراد وبيع الشاحنات والسيارات التجارية بأسعار منافسة',
-      'location': 'حضرموت - عدن',
-      'category': 'cars',
-      'phone': '+601169121455',
-      'whatsapp': '601169121455',
-      'views': 2850,
-      'featured': true,
-    },
-    {
-      'title': 'مؤسسة صلالة للمقاولات ومواد البناء',
-      'subtitle': 'توريد الحديد والأسمنت وتنفيذ المشاريع التجارية',
-      'location': 'غيل باوزير - المكلا',
-      'category': 'building',
-      'phone': '+601169121455',
-      'whatsapp': '601169121455',
-      'views': 1940,
-      'featured': false,
-    },
+  static const _sampleAds = [
+    _AdItem(
+      title: 'مجموعة صلالة للتجارة والتوريدات الغذائية',
+      subtitle: 'توريد المواد الغذائية والسلع الاستهلاكية بالجملة',
+      location: 'المكلا - حضرموت',
+      category: 'food',
+      phone: '+601169121455',
+      whatsapp: '601169121455',
+      views: 4200,
+      featured: true,
+    ),
+    _AdItem(
+      title: 'معرض النخبة للسيارات والمعدات الثقيلة',
+      subtitle: 'استيراد وبيع الشاحنات والسيارات التجارية بأسعار منافسة',
+      location: 'حضرموت - عدن',
+      category: 'cars',
+      phone: '+601169121455',
+      whatsapp: '601169121455',
+      views: 2850,
+      featured: true,
+    ),
+    _AdItem(
+      title: 'مؤسسة صلالة للمقاولات ومواد البناء',
+      subtitle: 'توريد الحديد والأسمنت وتنفيذ المشاريع التجارية',
+      location: 'غيل باوزير - المكلا',
+      category: 'building',
+      phone: '+601169121455',
+      whatsapp: '601169121455',
+      views: 1940,
+      featured: false,
+    ),
   ];
 
   @override
@@ -374,22 +409,20 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
               .snapshots(),
           builder: (context, snapshot) {
             final liveAds = (snapshot.data?.docs ?? [])
-                .map((d) => d.data() as Map<String, dynamic>)
+                .map((d) => _AdItem.fromMap(d.data() as Map<String, dynamic>))
                 .toList();
             final allAds = liveAds.isNotEmpty ? liveAds : _sampleAds;
 
             final filtered = allAds.where((ad) {
               final catOk = _selectedCategory == 'all' ||
-                  ad['category'] == _selectedCategory;
+                  ad.category == _selectedCategory;
               final text =
-                  '${ad['title'] ?? ''} ${ad['subtitle'] ?? ''} ${ad['location'] ?? ''}'
-                      .toLowerCase();
+                  '${ad.title} ${ad.subtitle} ${ad.location}'.toLowerCase();
               final searchOk = query.isEmpty || text.contains(query);
               return catOk && searchOk;
             }).toList();
 
-            final featuredAds =
-                allAds.where((ad) => ad['featured'] == true).toList();
+            final featuredAds = allAds.where((ad) => ad.featured).toList();
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
@@ -489,7 +522,7 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
                                 ),
                               ),
                               Text(
-                                '${ad['title'] ?? ''}',
+                                ad.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -499,7 +532,7 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
                                 ),
                               ),
                               Text(
-                                '${ad['subtitle'] ?? ''}',
+                                ad.subtitle,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -565,11 +598,6 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
                 ),
                 const SizedBox(height: 16),
                 ...filtered.map((ad) {
-                  final title = '${ad['title'] ?? ''}';
-                  final phone = '${ad['phone'] ?? '+601169121455'}';
-                  final wa = '${ad['whatsapp'] ?? _ownerWhatsapp}';
-                  final views = ad['views'] ?? 0;
-
                   return Container(
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(14),
@@ -586,7 +614,7 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                title,
+                                ad.title,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 15,
@@ -595,7 +623,7 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
                               ),
                             ),
                             Text(
-                              '👁 $views',
+                              '👁 ${ad.views}',
                               style: const TextStyle(
                                 color: Colors.white54,
                                 fontSize: 12,
@@ -605,7 +633,7 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '${ad['subtitle'] ?? ''}',
+                          ad.subtitle,
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 12.5,
@@ -621,7 +649,7 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              '${ad['location'] ?? 'حضرموت'}',
+                              ad.location,
                               style: const TextStyle(
                                 color: Colors.white60,
                                 fontSize: 12,
@@ -635,13 +663,14 @@ class _SalalahAdsScreenState extends State<SalalahAdsScreen> {
                             Expanded(
                               child: _buildShadedWhatsAppButton(
                                 label: 'واتساب',
-                                onTap: () => _openWhatsApp(wa, title),
+                                onTap: () =>
+                                    _openWhatsApp(ad.whatsapp, ad.title),
                               ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: _buildGoldCallButton(
-                                onTap: () => _makeCall(phone),
+                                onTap: () => _makeCall(ad.phone),
                               ),
                             ),
                           ],
