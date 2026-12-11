@@ -2,12 +2,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import '../../services/supabase_storage_service.dart';
+import 'image_editor_screen.dart';
 
 class MediaPreviewResult {
+  final File file;
   final String caption;
   final bool isHd;
 
   const MediaPreviewResult({
+    required this.file,
     required this.caption,
     required this.isHd,
   });
@@ -36,6 +39,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
   static const Color _gold = Color(0xFFD4AF37);
 
   final TextEditingController _captionController = TextEditingController();
+  late File _currentFile;
   VideoPlayerController? _videoController;
   bool _isHd = false;
   bool _videoReady = false;
@@ -44,6 +48,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
   @override
   void initState() {
     super.initState();
+    _currentFile = widget.file;
     _loadFileInfo();
     if (widget.isVideo) {
       _initVideo();
@@ -51,25 +56,21 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
   }
 
   Future<void> _loadFileInfo() async {
-    final size = await widget.file.length();
+    final size = await _currentFile.length();
     if (mounted) {
       setState(() => _sizeLabel = SupabaseStorageService.formatFileSize(size));
     }
   }
 
   Future<void> _initVideo() async {
-    final controller = VideoPlayerController.file(widget.file);
+    final controller = VideoPlayerController.file(_currentFile);
     _videoController = controller;
     try {
       await controller.initialize();
       await controller.setLooping(true);
-      if (mounted) {
-        setState(() => _videoReady = true);
-      }
+      if (mounted) setState(() => _videoReady = true);
     } catch (_) {
-      if (mounted) {
-        setState(() => _videoReady = false);
-      }
+      if (mounted) setState(() => _videoReady = false);
     }
   }
 
@@ -78,6 +79,17 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     _captionController.dispose();
     _videoController?.dispose();
     super.dispose();
+  }
+
+  Future<void> _openEditor() async {
+    final edited = await Navigator.push<File>(
+      context,
+      MaterialPageRoute(builder: (_) => ImageEditorScreen(file: _currentFile)),
+    );
+    if (edited != null && mounted) {
+      setState(() => _currentFile = edited);
+      _loadFileInfo();
+    }
   }
 
   void _toggleHd() {
@@ -98,6 +110,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
     Navigator.pop(
       context,
       MediaPreviewResult(
+        file: _currentFile,
         caption: _captionController.text.trim(),
         isHd: _isHd,
       ),
@@ -107,7 +120,7 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
   Widget _buildPreviewContent() {
     if (!widget.isVideo) {
       return InteractiveViewer(
-        child: Image.file(widget.file, fit: BoxFit.contain),
+        child: Image.file(_currentFile, fit: BoxFit.contain),
       );
     }
 
@@ -168,10 +181,8 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
           title: _sizeLabel.isEmpty
               ? const SizedBox.shrink()
               : Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: Colors.white12,
                     borderRadius: BorderRadius.circular(12),
@@ -182,6 +193,12 @@ class _MediaPreviewScreenState extends State<MediaPreviewScreen> {
                   ),
                 ),
           actions: [
+            if (!widget.isVideo)
+              IconButton(
+                icon: const Icon(Icons.edit_rounded, color: Colors.white),
+                tooltip: 'تعديل',
+                onPressed: _openEditor,
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               child: InkWell(
