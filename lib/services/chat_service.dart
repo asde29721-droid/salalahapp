@@ -76,6 +76,7 @@ class ChatService {
         .map(
           (snapshot) => snapshot.docs
               .map((doc) => MessageModel.fromFirestore(doc))
+              .where((msg) => !msg.isDeletedForUser(currentUserId))
               .toList(),
         );
   }
@@ -123,6 +124,7 @@ class ChatService {
       if (mediaUrl != null) 'mediaUrl': mediaUrl,
       'isRead': false,
       'isDeleted': false,
+      'isEdited': false,
       if (replyToId != null) 'replyToId': replyToId,
       if (replyToText != null) 'replyToText': replyToText,
       if (replyToSender != null) 'replyToSender': replyToSender,
@@ -153,6 +155,81 @@ class ChatService {
     await batch.commit();
   }
 
+  Future<void> toggleReaction({
+    required String currentUserId,
+    required String receiverId,
+    required String messageId,
+    required String emoji,
+    String? currentReaction,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    final messageRef = _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages')
+        .doc(messageId);
+
+    final shouldRemove = currentReaction == emoji;
+    await messageRef.update({
+      'reactions.$currentUserId':
+          shouldRemove ? FieldValue.delete() : emoji,
+    });
+  }
+
+  Future<void> editMessage({
+    required String currentUserId,
+    required String receiverId,
+    required String messageId,
+    required String newMessage,
+  }) async {
+    final cleanText = newMessage.trim();
+    if (cleanText.isEmpty) return;
+
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    await _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages')
+        .doc(messageId)
+        .update({
+      'message': cleanText,
+      'isEdited': true,
+      'editedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> deleteMessageForMe({
+    required String currentUserId,
+    required String receiverId,
+    required String messageId,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    await _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages')
+        .doc(messageId)
+        .update({
+      'deletedFor': FieldValue.arrayUnion([currentUserId]),
+    });
+  }
+
+  Future<void> undoDeleteMessageForMe({
+    required String currentUserId,
+    required String receiverId,
+    required String messageId,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    await _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages')
+        .doc(messageId)
+        .update({
+      'deletedFor': FieldValue.arrayRemove([currentUserId]),
+    });
+  }
+
   Future<void> deleteMessageForEveryone({
     required String currentUserId,
     required String receiverId,
@@ -168,6 +245,7 @@ class ChatService {
       'isDeleted': true,
       'message': 'تم حذف هذه الرسالة',
       'mediaUrl': null,
+      'reactions': FieldValue.delete(),
     });
   }
 
