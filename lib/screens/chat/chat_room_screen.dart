@@ -11,6 +11,7 @@ import '../../services/voice_recorder_service.dart';
 import '../../widgets/chat/chat_attachment_sheet.dart';
 import '../../widgets/chat/chat_input_bar.dart';
 import '../../widgets/chat/chat_room_app_bar.dart';
+import '../../widgets/chat/media_preview_screen.dart';
 import '../../widgets/chat/message_bubble.dart';
 
 class ChatRoomScreen extends StatefulWidget {
@@ -129,6 +130,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  String _formatMediaLabel({
+    required String basePlaceholder,
+    required MediaPreviewResult preview,
+  }) {
+    if (preview.caption.isNotEmpty) {
+      return preview.isHd ? '[HD] ${preview.caption}' : preview.caption;
+    }
+    return preview.isHd ? '$basePlaceholder (HD)' : basePlaceholder;
+  }
+
   Future<void> _sendMessage(User currentUser) async {
     final msg = _msgController.text.trim();
     if (msg.isEmpty || _isSending) return;
@@ -195,6 +206,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             ? null
             : (reply.senderId == currentUser.uid ? 'أنت' : widget.receiverEmail),
       );
+    } on StorageValidationException catch (e) {
+      _showNotice(e.message);
     } catch (_) {
       _showNotice(errorText);
     } finally {
@@ -203,15 +216,100 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   Future<void> _pickAndSendImage(User currentUser, ImageSource source) async {
-    final picked = await _picker.pickImage(source: source, imageQuality: 75);
-    if (picked == null) return;
+    final picked = await _picker.pickImage(source: source, imageQuality: 92);
+    if (picked == null || !mounted) return;
+
+    final file = File(picked.path);
+    final preview = await Navigator.push<MediaPreviewResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MediaPreviewScreen(
+          file: file,
+          isVideo: false,
+          receiverEmail: widget.receiverEmail,
+        ),
+      ),
+    );
+    if (preview == null || !mounted) return;
+
     await _uploadAndSendMedia(
       currentUser: currentUser,
-      file: File(picked.path),
+      file: file,
       folder: 'images',
       type: 'image',
-      label: '📷 صورة',
+      label: _formatMediaLabel(basePlaceholder: '📷 صورة', preview: preview),
       errorText: 'تعذر رفع الصورة، تحقق من الاتصال',
+    );
+  }
+
+  Future<void> _pickAndSendVideo(User currentUser) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: _surfaceDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(
+                  Icons.video_library_rounded,
+                  color: _waGreenBright,
+                ),
+                title: const Text(
+                  'فيديو من المعرض',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.videocam_rounded,
+                  color: _waGreenBright,
+                ),
+                title: const Text(
+                  'تصوير فيديو بالكاميرا',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    final picked = await _picker.pickVideo(
+      source: source,
+      maxDuration: const Duration(minutes: 5),
+    );
+    if (picked == null || !mounted) return;
+
+    final file = File(picked.path);
+    final preview = await Navigator.push<MediaPreviewResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MediaPreviewScreen(
+          file: file,
+          isVideo: true,
+          receiverEmail: widget.receiverEmail,
+        ),
+      ),
+    );
+    if (preview == null || !mounted) return;
+
+    await _uploadAndSendMedia(
+      currentUser: currentUser,
+      file: file,
+      folder: 'video',
+      type: 'video',
+      label: _formatMediaLabel(basePlaceholder: '🎥 فيديو', preview: preview),
+      errorText: 'تعذر رفع الفيديو، تحقق من الاتصال',
     );
   }
 
@@ -470,6 +568,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         _pickAndSendImage(currentUser, ImageSource.gallery),
                     onCameraTap: () =>
                         _pickAndSendImage(currentUser, ImageSource.camera),
+                    onVideoTap: () => _pickAndSendVideo(currentUser),
                     onDocumentTap: () => _pickAndSendFile(currentUser),
                     onAudioTap: () => _pickAndSendAudioFile(currentUser),
                   ),
