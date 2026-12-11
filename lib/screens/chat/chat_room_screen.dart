@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../models/message_model.dart';
 import '../../services/chat_service.dart';
+import '../../widgets/chat/chat_input_bar.dart';
 import '../../widgets/chat/message_bubble.dart';
 
 class ChatRoomScreen extends StatefulWidget {
@@ -19,9 +20,10 @@ class ChatRoomScreen extends StatefulWidget {
 }
 
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
-  static const Color _primaryTeal = Color(0xFF075E54);
-  static const Color _chatBackground = Color(0xFFECE5DD);
-  static const Color _sendButtonGreen = Color(0xFF25D366);
+  static const Color _bgDark = Color(0xFF0B141A);
+  static const Color _surfaceDark = Color(0xFF141F26);
+  static const Color _waGreenBright = Color(0xFF25D366);
+  static const Color _waGreenDeep = Color(0xFF075E54);
 
   final TextEditingController _msgController = TextEditingController();
   final ChatService _chatService = ChatService();
@@ -55,15 +57,148 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSending = false);
-      }
+      if (mounted) setState(() => _isSending = false);
     }
   }
 
   void _showStageNotice(String featureTitle) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$featureTitle سيُفعّل في المرحلة المقررة')),
+      SnackBar(content: Text('$featureTitle جاهز للربط في الخطوة القادمة')),
+    );
+  }
+
+  void _showAttachmentMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _surfaceDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _attachOption(
+                  icon: Icons.insert_drive_file_rounded,
+                  label: 'مستند',
+                  color: const Color(0xFF7F66FF),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showStageNotice('إرسال المستندات عبر Supabase');
+                  },
+                ),
+                _attachOption(
+                  icon: Icons.photo_library_rounded,
+                  label: 'المعرض',
+                  color: const Color(0xFFD3396D),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showStageNotice('إرسال الصور والفيديو عبر Supabase');
+                  },
+                ),
+                _attachOption(
+                  icon: Icons.headset_rounded,
+                  label: 'صوت',
+                  color: const Color(0xFFEE7B22),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showStageNotice('إرسال المقاطع الصوتية');
+                  },
+                ),
+                _attachOption(
+                  icon: Icons.location_on_rounded,
+                  label: 'الموقع',
+                  color: _waGreenBright,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showStageNotice('مشاركة الموقع');
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _attachOption({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color,
+              boxShadow: [
+                BoxShadow(
+                  color: color.withOpacity(0.4),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Icon(icon, color: Colors.white, size: 26),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _shadedHeaderButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(11),
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [_waGreenBright, _waGreenDeep],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: Colors.white24, width: 0.8),
+              boxShadow: [
+                BoxShadow(
+                  color: _waGreenDeep.withOpacity(0.45),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Icon(icon, color: Colors.white, size: 19),
+          ),
+        ),
+      ),
     );
   }
 
@@ -74,42 +209,81 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       return const Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          body: Center(child: Text('يرجى تسجيل الدخول')),
+          backgroundColor: _bgDark,
+          body: Center(
+            child: Text(
+              'يرجى تسجيل الدخول',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
         ),
       );
     }
 
+    final initial = widget.receiverEmail.isNotEmpty
+        ? widget.receiverEmail[0].toUpperCase()
+        : '?';
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _chatBackground,
+        backgroundColor: _bgDark,
         appBar: AppBar(
-          backgroundColor: _primaryTeal,
+          backgroundColor: _surfaceDark,
           iconTheme: const IconThemeData(color: Colors.white),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          titleSpacing: 0,
+          title: Row(
             children: [
-              Text(
-                widget.receiverEmail,
-                style: const TextStyle(fontSize: 16, color: Colors.white),
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: _waGreenDeep,
+                child: Text(
+                  initial,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
-              const Text(
-                'متصل الآن',
-                style: TextStyle(fontSize: 12, color: Colors.white70),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.receiverEmail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Text(
+                      'متصل الآن',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: _waGreenBright,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
           actions: [
-            IconButton(
-              icon: const Icon(Icons.call, color: Colors.white),
-              tooltip: 'اتصال صوتي',
-              onPressed: () => _showStageNotice('الاتصال الصوتي'),
-            ),
-            IconButton(
-              icon: const Icon(Icons.videocam, color: Colors.white),
+            _shadedHeaderButton(
+              icon: Icons.videocam_rounded,
               tooltip: 'اتصال فيديو',
-              onPressed: () => _showStageNotice('اتصال الفيديو'),
+              onTap: () => _showStageNotice('اتصال الفيديو'),
             ),
+            _shadedHeaderButton(
+              icon: Icons.call_rounded,
+              tooltip: 'اتصال صوتي',
+              onTap: () => _showStageNotice('الاتصال الصوتي'),
+            ),
+            const SizedBox(width: 6),
           ],
         ),
         body: Column(
@@ -125,21 +299,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     return const Center(
                       child: Text(
                         'تعذر تحميل الرسائل حالياً',
-                        style: TextStyle(color: Colors.black54),
+                        style: TextStyle(color: Colors.white54),
                       ),
                     );
                   }
                   if (snapshot.connectionState == ConnectionState.waiting &&
                       !snapshot.hasData) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(
+                      child: CircularProgressIndicator(color: _waGreenBright),
+                    );
                   }
 
                   final messages = snapshot.data ?? const <MessageModel>[];
                   if (messages.isEmpty) {
                     return const Center(
                       child: Text(
-                        'ابدأ المحادثة بإرسال رسالة',
-                        style: TextStyle(color: Colors.black54),
+                        'ابدأ المحادثة الآمنة الآن',
+                        style: TextStyle(color: Colors.white54),
                       ),
                     );
                   }
@@ -160,42 +336,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 },
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              color: Colors.transparent,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(25),
-                      ),
-                      child: TextField(
-                        controller: _msgController,
-                        decoration: const InputDecoration(
-                          hintText: 'اكتب رسالة...',
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 15,
-                          ),
-                        ),
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _sendMessage(currentUser),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  CircleAvatar(
-                    backgroundColor: _sendButtonGreen,
-                    child: IconButton(
-                      icon: const Icon(Icons.send, color: Colors.white),
-                      onPressed: () => _sendMessage(currentUser),
-                    ),
-                  ),
-                ],
-              ),
+            ChatInputBar(
+              controller: _msgController,
+              isSending: _isSending,
+              onSend: () => _sendMessage(currentUser),
+              onAttachTap: _showAttachmentMenu,
+              onCameraTap: () => _showStageNotice('التقاط صورة بالكاميرا'),
+              onMicTap: () => _showStageNotice('تسجيل رسالة صوتية'),
             ),
           ],
         ),
