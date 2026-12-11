@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 import 'package:salalahapp/services/accounting_service.dart';
 import 'package:salalahapp/services/firestore_accounting_service.dart';
+import 'package:salalahapp/widgets/accounting/inventory_forms.dart';
 
 class InventoryScreen extends StatefulWidget {
   final AccountingService accountingService;
@@ -35,6 +37,10 @@ class InventoryScreen extends StatefulWidget {
 }
 
 class _InventoryScreenState extends State<InventoryScreen> {
+  static const Color _bgDark = Color(0xFF0A0A0C);
+  static const Color _cardDark = Color(0xFF141419);
+  static const Color _gold = Color(0xFFD4AF37);
+
   late List<InventoryItem> _items;
   StreamSubscription<List<InventoryItem>>? _itemsSub;
 
@@ -90,25 +96,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
       );
 
   double _convertFromYer(double yerAmount) {
+    if (widget.selectedCurrency == AppCurrency.yer) return yerAmount;
     final rate = widget.exchangeRatesToYer[widget.selectedCurrency] ?? 1.0;
     if (rate <= 0) return yerAmount;
-    if (widget.selectedCurrency == AppCurrency.yer) return yerAmount;
     return yerAmount / rate;
   }
 
   String _formatMoney(double yerAmount) {
     final val = _convertFromYer(yerAmount);
-    final symbol = widget.selectedCurrency.symbol;
-    return '${val.toStringAsFixed(2)} $symbol';
+    return '${val.toStringAsFixed(2)} ${widget.selectedCurrency.symbol}';
   }
 
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(msg),
+        content: Text(msg, style: GoogleFonts.cairo(color: Colors.white)),
         backgroundColor:
             isError ? const Color(0xFFB83232) : const Color(0xFF1F8A5B),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
@@ -136,6 +142,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   Future<void> _addNewItem() async {
+    if (_isSubmitting) return;
     final sku = _skuController.text.trim();
     final name = _nameController.text.trim();
     final unit = _unitController.text.trim().isEmpty
@@ -206,7 +213,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final qty = double.tryParse(_qtyController.text.trim()) ?? 0.0;
     final unitPriceForeign =
         double.tryParse(_unitCostController.text.trim()) ?? 0.0;
-    final fxRate = widget.exchangeRatesToYer[_movementCurrency] ?? 1.0;
+    final fxRate = _movementCurrency == AppCurrency.yer
+        ? 1.0
+        : (widget.exchangeRatesToYer[_movementCurrency] ?? 1.0);
 
     if (qty <= 0) {
       _showSnack('يرجى إدخال كمية صحيحة أكبر من صفر.', isError: true);
@@ -261,40 +270,27 @@ class _InventoryScreenState extends State<InventoryScreen> {
             : 'SAL-${DateTime.now().millisecondsSinceEpoch}')
         : _refController.text.trim();
 
+    final actionLabel = isPurchase ? 'INVENTORY_PURCHASE' : 'INVENTORY_SALE';
+    final details = isPurchase
+        ? 'شراء $qty ${item.unit} من ${item.name} بتكلفة إجمالية ${totalYer.toStringAsFixed(2)} ر.ي'
+        : 'صرف/بيع $qty ${item.unit} من ${item.name} بقيمة ${totalYer.toStringAsFixed(2)} ر.ي';
+
+    final inventoryAcc = _findAccountByHint(
+      ['مخزون', 'inventory', '12'],
+      AccountType.asset,
+    );
+    final counterAcc = isPurchase
+        ? _findAccountByHint(
+            ['مورد', 'صندوق', 'بنك', 'payable', 'cash', '21', '11'],
+            AccountType.liability,
+          )
+        : _findAccountByHint(
+            ['عميل', 'صندوق', 'بنك', 'receivable', 'cash', '11', '12'],
+            AccountType.asset,
+          );
+
     setState(() => _isSubmitting = true);
     try {
-      final saveRes = await widget.firestoreService.saveInventoryItemAndAudit(
-        companyId: widget.companyId,
-        item: updatedItem,
-        actionLabel: isPurchase ? 'INVENTORY_PURCHASE' : 'INVENTORY_SALE',
-        details: isPurchase
-            ? 'شراء $qty ${item.unit} من ${item.name} بتكلفة إجمالية ${totalYer.toStringAsFixed(2)} ر.ي'
-            : 'صرف/بيع $qty ${item.unit} من ${item.name} بقيمة ${totalYer.toStringAsFixed(2)} ر.ي',
-        actorId: widget.actorId,
-        actorName: widget.actorName,
-        actorRole: widget.currentRole,
-      );
-
-      if (!saveRes.isSuccess) {
-        if (mounted) setState(() => _isSubmitting = false);
-        _showSnack(saveRes.errorMessage ?? 'تعذر حفظ حركة المخزون.', isError: true);
-        return;
-      }
-
-      final inventoryAcc = _findAccountByHint(
-        ['مخزون', 'inventory', '12'],
-        AccountType.asset,
-      );
-      final counterAcc = isPurchase
-          ? _findAccountByHint(
-              ['مورد', 'صندوق', 'بنك', 'payable', 'cash', '21', '11'],
-              AccountType.liability,
-            )
-          : _findAccountByHint(
-              ['عميل', 'صندوق', 'بنك', 'receivable', 'cash', '11', '12'],
-              AccountType.asset,
-            );
-
       if (inventoryAcc != null && counterAcc != null) {
         final lines = isPurchase
             ? [
@@ -355,17 +351,50 @@ class _InventoryScreenState extends State<InventoryScreen> {
         );
 
         final accountsMap = {for (final a in widget.accounts) a.id: a};
-        await widget.firestoreService.postAndPersistEntry(
+        final atomicRes =
+            await widget.firestoreService.persistInventoryWithJournalEntry(
           companyId: widget.companyId,
+          item: updatedItem,
           entry: entry,
           accountsById: accountsMap,
+          actionLabel: actionLabel,
+          details: details,
           actorId: widget.actorId,
           actorName: widget.actorName,
           actorRole: widget.currentRole,
         );
+
+        if (!mounted) return;
+        if (!atomicRes.isSuccess || atomicRes.data == null) {
+          setState(() => _isSubmitting = false);
+          _showSnack(
+            atomicRes.errorMessage ?? 'تعذر اعتماد حركة المخزون والقيد معاً.',
+            isError: true,
+          );
+          return;
+        }
+        updatedItem = atomicRes.data!.$1;
+      } else {
+        final saveRes = await widget.firestoreService.saveInventoryItemAndAudit(
+          companyId: widget.companyId,
+          item: updatedItem,
+          actionLabel: actionLabel,
+          details: details,
+          actorId: widget.actorId,
+          actorName: widget.actorName,
+          actorRole: widget.currentRole,
+        );
+        if (!mounted) return;
+        if (!saveRes.isSuccess) {
+          setState(() => _isSubmitting = false);
+          _showSnack(
+            saveRes.errorMessage ?? 'تعذر حفظ حركة المخزون.',
+            isError: true,
+          );
+          return;
+        }
       }
 
-      if (!mounted) return;
       setState(() {
         final idx = _items.indexWhere((e) => e.id == updatedItem.id);
         if (idx >= 0) _items[idx] = updatedItem;
@@ -374,8 +403,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
       _refController.clear();
       _showSnack(
         isPurchase
-            ? 'تم تسجيل الشراء وتحديث المتوسط المرجح للتكلفة (${updatedItem.weightedAvgCostYer.toStringAsFixed(2)} ر.ي).'
-            : 'تم تسجيل الصرف/البيع وتحديث رصيد المخزون بنجاح.',
+            ? 'تم تسجيل الشراء وترحيل القيد وتحديث المتوسط المرجح (${updatedItem.weightedAvgCostYer.toStringAsFixed(2)} ر.ي).'
+            : 'تم تسجيل الصرف/البيع وترحيل القيد وتحديث المخزون بنجاح.',
       );
     } catch (e) {
       if (mounted) setState(() => _isSubmitting = false);
@@ -388,20 +417,24 @@ class _InventoryScreenState extends State<InventoryScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF0E141B),
+        backgroundColor: _bgDark,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF151E28),
+          backgroundColor: _cardDark,
           foregroundColor: Colors.white,
+          elevation: 0,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'إدارة المخزون والتكلفة المرجحة (IAS 2)',
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+                style: GoogleFonts.cairo(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               Text(
                 'إجمالي قيمة المخزون: ${_formatMoney(_totalInventoryValueYer)}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFFE5BE63)),
+                style: GoogleFonts.cairo(fontSize: 11.5, color: _gold),
               ),
             ],
           ),
@@ -409,13 +442,33 @@ class _InventoryScreenState extends State<InventoryScreen> {
         body: ListView(
           padding: const EdgeInsets.all(14),
           children: [
-            _buildAddItemCard(),
+            AddInventoryItemCard(
+              skuController: _skuController,
+              nameController: _nameController,
+              unitController: _unitController,
+              isSubmitting: _isSubmitting,
+              onAddItem: _addNewItem,
+            ),
             const SizedBox(height: 12),
-            _buildMovementCard(),
+            InventoryMovementCard(
+              items: _items,
+              selectedItemId: _selectedItemId,
+              movementType: _movementType,
+              movementCurrency: _movementCurrency,
+              qtyController: _qtyController,
+              unitCostController: _unitCostController,
+              refController: _refController,
+              isSubmitting: _isSubmitting,
+              onSelectItem: (val) => setState(() => _selectedItemId = val),
+              onChangeMovementType: (val) =>
+                  setState(() => _movementType = val),
+              onChangeCurrency: (c) => setState(() => _movementCurrency = c),
+              onSubmitMovement: _recordMovement,
+            ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'أرصدة الأصناف وتقييم التكلفة',
-              style: TextStyle(
+              style: GoogleFonts.cairo(
                 color: Colors.white,
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
@@ -426,14 +479,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF151E28),
+                  color: _cardDark,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: Colors.white12),
                 ),
-                child: const Center(
+                child: Center(
                   child: Text(
                     'لا توجد أصناف مخزنية مسجلة بعد. أضف صنفاً جديداً للبدء.',
-                    style: TextStyle(color: Colors.white70),
+                    style: GoogleFonts.cairo(color: Colors.white70),
                   ),
                 ),
               )
@@ -445,214 +498,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
-  Widget _buildAddItemCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'إضافة صنف مخزني جديد',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _skuController,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'رمز الصنف (SKU)',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: TextField(
-                  controller: _nameController,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'اسم الصنف',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: _unitController,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'الوحدة',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ElevatedButton.icon(
-            onPressed: _isSubmitting ? null : _addNewItem,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1F8A5B),
-              foregroundColor: Colors.white,
-            ),
-            icon: const Icon(Icons.add_box_outlined),
-            label: const Text('حفظ الصنف في المخزون'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMovementCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'تسجيل حركة مخزنية (شراء / بيع)',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: DropdownButtonFormField<String>(
-                  value: _items.any((e) => e.id == _selectedItemId)
-                      ? _selectedItemId
-                      : null,
-                  dropdownColor: const Color(0xFF1D2937),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'اختر الصنف',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                  items: _items
-                      .map(
-                        (item) => DropdownMenuItem(
-                          value: item.id,
-                          child: Text('${item.sku} - ${item.name}'),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (val) => setState(() => _selectedItemId = val),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  value: _movementType,
-                  dropdownColor: const Color(0xFF1D2937),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'نوع الحركة',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'purchase', child: Text('شراء/إدخال')),
-                    DropdownMenuItem(value: 'sale', child: Text('بيع/صرف')),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setState(() => _movementType = val);
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _qtyController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'الكمية',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: _unitCostController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'تكلفة/سعر الوحدة',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DropdownButtonFormField<AppCurrency>(
-                  value: _movementCurrency,
-                  dropdownColor: const Color(0xFF1D2937),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'العملة',
-                    labelStyle: TextStyle(color: Colors.white70),
-                  ),
-                  items: AppCurrency.values
-                      .map(
-                        (c) => DropdownMenuItem(value: c, child: Text(c.code)),
-                      )
-                      .toList(),
-                  onChanged: (c) {
-                    if (c != null) setState(() => _movementCurrency = c);
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _refController,
-            style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(
-              labelText: 'رقم مرجع الفاتورة/الحركة (اختياري)',
-              labelStyle: TextStyle(color: Colors.white70),
-            ),
-          ),
-          const SizedBox(height: 12),
-          ElevatedButton.icon(
-            onPressed: _isSubmitting ? null : _recordMovement,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFC89D3C),
-              foregroundColor: const Color(0xFF0E141B),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-            icon: const Icon(Icons.sync_alt),
-            label: Text(
-              _isSubmitting ? 'جاري التنفيذ...' : 'اعتماد الحركة المخزنية',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildItemTile(InventoryItem item) {
     final totalValYer = item.quantityOnHand * item.weightedAvgCostYer;
 
@@ -660,7 +505,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF151E28),
+        color: _cardDark,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.white12),
       ),
@@ -672,7 +517,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               children: [
                 Text(
                   '${item.sku} • ${item.name}',
-                  style: const TextStyle(
+                  style: GoogleFonts.cairo(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                     fontSize: 13.5,
@@ -681,15 +526,18 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 const SizedBox(height: 4),
                 Text(
                   'الرصيد: ${item.quantityOnHand.toStringAsFixed(2)} ${item.unit} • متوسط التكلفة: ${item.weightedAvgCostYer.toStringAsFixed(2)} ر.ي',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: GoogleFonts.cairo(
+                    color: Colors.white70,
+                    fontSize: 11.5,
+                  ),
                 ),
               ],
             ),
           ),
           Text(
             _formatMoney(totalValYer),
-            style: const TextStyle(
-              color: Color(0xFF4ADE80),
+            style: GoogleFonts.cairo(
+              color: const Color(0xFF4ADE80),
               fontWeight: FontWeight.bold,
               fontSize: 13,
             ),
