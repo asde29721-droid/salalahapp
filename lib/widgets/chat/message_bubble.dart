@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/message_model.dart';
+import 'voice_message_player.dart';
 
 class MessageBubble extends StatelessWidget {
   final MessageModel message;
@@ -79,7 +80,7 @@ class MessageBubble extends StatelessWidget {
                   ListTile(
                     leading: const Icon(Icons.reply_rounded, color: _gold),
                     title: const Text(
-                      'رد على الرسالة',
+                      'رد',
                       style: TextStyle(color: Colors.white),
                     ),
                     onTap: () {
@@ -87,12 +88,14 @@ class MessageBubble extends StatelessWidget {
                       onReply?.call();
                     },
                   ),
-                if (!message.isDeleted && message.message.isNotEmpty)
+                if (!message.isDeleted &&
+                    message.type == 'text' &&
+                    message.message.isNotEmpty)
                   ListTile(
                     leading:
                         const Icon(Icons.copy_rounded, color: Colors.white70),
                     title: const Text(
-                      'نسخ النص',
+                      'نسخ',
                       style: TextStyle(color: Colors.white),
                     ),
                     onTap: () {
@@ -159,7 +162,7 @@ class MessageBubble extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    message.message.isNotEmpty ? message.message : 'مستند مرفق',
+                    message.message.isNotEmpty ? message.message : 'مستند',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -188,12 +191,10 @@ class MessageBubble extends StatelessWidget {
     final timeText = _formatTime(message.timestamp);
     final hasReply =
         !message.isDeleted && (message.replyToText?.trim().isNotEmpty ?? false);
-    final isImage = !message.isDeleted &&
-        message.type == 'image' &&
-        (message.mediaUrl?.trim().isNotEmpty ?? false);
-    final isFile = !message.isDeleted &&
-        message.type == 'file' &&
-        (message.mediaUrl?.trim().isNotEmpty ?? false);
+    final hasUrl = message.mediaUrl?.trim().isNotEmpty ?? false;
+    final isImage = !message.isDeleted && message.type == 'image' && hasUrl;
+    final isFile = !message.isDeleted && message.type == 'file' && hasUrl;
+    final isAudio = !message.isDeleted && message.type == 'audio' && hasUrl;
 
     return Dismissible(
       key: ValueKey('swipe_${message.id}'),
@@ -263,7 +264,7 @@ class MessageBubble extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          message.replyToSender ?? 'رد على رسالة',
+                          message.replyToSender ?? 'رد',
                           style: const TextStyle(
                             color: _gold,
                             fontSize: 11,
@@ -318,6 +319,14 @@ class MessageBubble extends StatelessWidget {
                         ),
                       ),
                     ),
+                  )
+                else if (isAudio)
+                  VoiceMessagePlayer(
+                    audioUrl: message.mediaUrl!,
+                    isMe: isMe,
+                    fallbackLabel: message.message.isNotEmpty
+                        ? message.message
+                        : 'رسالة صوتية',
                   )
                 else if (isFile)
                   _buildDocumentCard(context, message.mediaUrl!)
