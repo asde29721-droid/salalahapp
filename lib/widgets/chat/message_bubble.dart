@@ -27,6 +27,28 @@ class MessageBubble extends StatelessWidget {
     return '$hour:$minute';
   }
 
+  void _openFullImage(BuildContext context, String url) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.black,
+        insetPadding: const EdgeInsets.all(10),
+        child: Stack(
+          alignment: Alignment.topRight,
+          children: [
+            InteractiveViewer(
+              child: Image.network(url, fit: BoxFit.contain),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close, color: Colors.white, size: 28),
+              onPressed: () => Navigator.pop(ctx),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showMessageActions(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
@@ -55,7 +77,8 @@ class MessageBubble extends StatelessWidget {
                   ),
                 if (!message.isDeleted && message.message.isNotEmpty)
                   ListTile(
-                    leading: const Icon(Icons.copy_rounded, color: Colors.white70),
+                    leading:
+                        const Icon(Icons.copy_rounded, color: Colors.white70),
                     title: const Text(
                       'نسخ النص',
                       style: TextStyle(color: Colors.white),
@@ -96,6 +119,9 @@ class MessageBubble extends StatelessWidget {
     final timeText = _formatTime(message.timestamp);
     final hasReply =
         !message.isDeleted && (message.replyToText?.trim().isNotEmpty ?? false);
+    final isImage = !message.isDeleted &&
+        message.type == 'image' &&
+        (message.mediaUrl?.trim().isNotEmpty ?? false);
 
     return Dismissible(
       key: ValueKey('swipe_${message.id}'),
@@ -119,7 +145,7 @@ class MessageBubble extends StatelessWidget {
           onLongPress: () => _showMessageActions(context),
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             constraints: BoxConstraints(
               maxWidth: MediaQuery.of(context).size.width * 0.78,
             ),
@@ -184,15 +210,56 @@ class MessageBubble extends StatelessWidget {
                       ],
                     ),
                   ),
-                Text(
-                  message.isDeleted ? '🚫 تم حذف هذه الرسالة' : message.message,
-                  style: TextStyle(
-                    color: message.isDeleted ? Colors.white54 : Colors.white,
-                    fontSize: 15.5,
-                    fontStyle:
-                        message.isDeleted ? FontStyle.italic : FontStyle.normal,
+                if (isImage)
+                  GestureDetector(
+                    onTap: () => _openFullImage(context, message.mediaUrl!),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.network(
+                        message.mediaUrl!,
+                        width: 220,
+                        height: 220,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (ctx, child, progress) {
+                          if (progress == null) return child;
+                          return const SizedBox(
+                            width: 220,
+                            height: 160,
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                color: Color(0xFF25D366),
+                                strokeWidth: 2.2,
+                              ),
+                            ),
+                          );
+                        },
+                        errorBuilder: (_, __, ___) => const SizedBox(
+                          width: 220,
+                          height: 100,
+                          child: Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: Colors.white54,
+                              size: 36,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    message.isDeleted
+                        ? '🚫 تم حذف هذه الرسالة'
+                        : message.message,
+                    style: TextStyle(
+                      color: message.isDeleted ? Colors.white54 : Colors.white,
+                      fontSize: 15.5,
+                      fontStyle: message.isDeleted
+                          ? FontStyle.italic
+                          : FontStyle.normal,
+                    ),
                   ),
-                ),
                 const SizedBox(height: 4),
                 Row(
                   mainAxisSize: MainAxisSize.min,
