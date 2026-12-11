@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/theme/salalah_theme.dart';
 import '../../models/message_model.dart';
 import 'media_album_and_note.dart';
+import 'message_actions_sheet.dart';
 import 'video_message_player.dart';
 import 'voice_message_player.dart';
 
@@ -30,8 +31,6 @@ class MessageBubble extends StatelessWidget {
 
   static const Color _myBubbleDark = Color(0xFF005C4B);
   static const Color _otherBubbleDark = Color(0xFF1F2C34);
-  static const Color _gold = Color(0xFFD4AF37);
-  static const List<String> _quickEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
   bool get _isHdMedia {
     final text = message.message.trim();
@@ -90,146 +89,10 @@ class MessageBubble extends StatelessWidget {
     }
   }
 
-  void _showMessageActions(BuildContext context) {
-    final copyableText =
-        message.type == 'text' ? message.message : _mediaCaption;
-    final myReaction =
-        currentUserId != null ? message.reactions[currentUserId] : null;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF141F26),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!message.isDeleted && onReact != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: _quickEmojis.map((emoji) {
-                        final isSelected = myReaction == emoji;
-                        return InkWell(
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            onReact?.call(emoji);
-                          },
-                          borderRadius: BorderRadius.circular(24),
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? _gold.withOpacity(0.25)
-                                  : Colors.white10,
-                              shape: BoxShape.circle,
-                              border: isSelected
-                                  ? Border.all(color: _gold, width: 1.2)
-                                  : null,
-                            ),
-                            child: Text(
-                              emoji,
-                              style: const TextStyle(fontSize: 22),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                if (!message.isDeleted && onReact != null)
-                  const Divider(color: Colors.white12, height: 12),
-                if (!message.isDeleted && onReply != null)
-                  ListTile(
-                    leading: const Icon(Icons.reply_rounded, color: _gold),
-                    title: const Text(
-                      'رد',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      onReply?.call();
-                    },
-                  ),
-                if (isMe &&
-                    !message.isDeleted &&
-                    message.type == 'text' &&
-                    onEdit != null)
-                  ListTile(
-                    leading: const Icon(Icons.edit_rounded, color: _gold),
-                    title: const Text(
-                      'تعديل الرسالة',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      onEdit?.call();
-                    },
-                  ),
-                if (!message.isDeleted && copyableText.isNotEmpty)
-                  ListTile(
-                    leading:
-                        const Icon(Icons.copy_rounded, color: Colors.white70),
-                    title: const Text(
-                      'نسخ',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    onTap: () {
-                      Clipboard.setData(ClipboardData(text: copyableText));
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تم نسخ الرسالة')),
-                      );
-                    },
-                  ),
-                if (onDeleteForMe != null)
-                  ListTile(
-                    leading: const Icon(
-                      Icons.visibility_off_outlined,
-                      color: Colors.orangeAccent,
-                    ),
-                    title: const Text(
-                      'حذف لدي فقط',
-                      style: TextStyle(color: Colors.orangeAccent),
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      onDeleteForMe?.call();
-                    },
-                  ),
-                if (isMe && !message.isDeleted && onDelete != null)
-                  ListTile(
-                    leading: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: Colors.redAccent,
-                    ),
-                    title: const Text(
-                      'حذف لدى الجميع',
-                      style: TextStyle(color: Colors.redAccent),
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      onDelete?.call();
-                    },
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildReactionsBar() {
     if (message.isDeleted || message.reactions.isEmpty) {
       return const SizedBox.shrink();
     }
-
     final counts = <String, int>{};
     for (final emoji in message.reactions.values) {
       counts[emoji] = (counts[emoji] ?? 0) + 1;
@@ -250,11 +113,11 @@ class MessageBubble extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
                 color: isMine
-                    ? _gold.withOpacity(0.22)
-                    : const Color(0xFF141F26),
+                    ? SalalahTheme.gold.withOpacity(0.22)
+                    : SalalahTheme.surfaceDark,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: isMine ? _gold : Colors.white24,
+                  color: isMine ? SalalahTheme.gold : Colors.white24,
                   width: 0.9,
                 ),
               ),
@@ -279,7 +142,8 @@ class MessageBubble extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.black26,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: _gold.withOpacity(0.45), width: 0.9),
+          border:
+              Border.all(color: SalalahTheme.gold.withOpacity(0.45), width: 0.9),
         ),
         child: Row(
           children: [
@@ -287,12 +151,12 @@ class MessageBubble extends StatelessWidget {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: _gold.withOpacity(0.18),
+                color: SalalahTheme.gold.withOpacity(0.18),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(
                 Icons.insert_drive_file_rounded,
-                color: _gold,
+                color: SalalahTheme.gold,
                 size: 22,
               ),
             ),
@@ -319,7 +183,11 @@ class MessageBubble extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.open_in_new_rounded, color: _gold, size: 17),
+            const Icon(
+              Icons.open_in_new_rounded,
+              color: SalalahTheme.gold,
+              size: 17,
+            ),
           ],
         ),
       ),
@@ -360,12 +228,12 @@ class MessageBubble extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: Colors.black54,
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: _gold, width: 1),
+                  border: Border.all(color: SalalahTheme.gold, width: 1),
                 ),
                 child: const Text(
                   'HD',
                   style: TextStyle(
-                    color: _gold,
+                    color: SalalahTheme.gold,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
@@ -462,7 +330,7 @@ class MessageBubble extends StatelessWidget {
         alignment: Alignment.centerRight,
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 18),
-          child: Icon(Icons.reply_rounded, color: _gold),
+          child: Icon(Icons.reply_rounded, color: SalalahTheme.gold),
         ),
       ),
       child: Align(
@@ -473,7 +341,19 @@ class MessageBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             GestureDetector(
-              onLongPress: () => _showMessageActions(context),
+              onLongPress: () => showMessageActionsSheet(
+                context: context,
+                message: message,
+                isMe: isMe,
+                copyableText:
+                    message.type == 'text' ? message.message : _mediaCaption,
+                currentUserId: currentUserId,
+                onReply: onReply,
+                onEdit: onEdit,
+                onDeleteForMe: onDeleteForMe,
+                onDeleteForEveryone: onDelete,
+                onReact: onReact,
+              ),
               child: Container(
                 margin: const EdgeInsets.only(top: 4, bottom: 2),
                 padding:
@@ -514,7 +394,7 @@ class MessageBubble extends StatelessWidget {
                           color: Colors.black26,
                           borderRadius: BorderRadius.circular(8),
                           border: const Border(
-                            right: BorderSide(color: _gold, width: 3),
+                            right: BorderSide(color: SalalahTheme.gold, width: 3),
                           ),
                         ),
                         child: Column(
@@ -523,7 +403,7 @@ class MessageBubble extends StatelessWidget {
                             Text(
                               message.replyToSender ?? 'رد',
                               style: const TextStyle(
-                                color: _gold,
+                                color: SalalahTheme.gold,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                               ),
