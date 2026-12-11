@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/message_model.dart';
 
@@ -17,9 +16,7 @@ class ChatService {
     return _firestore.collection('users').snapshots();
   }
 
-  Stream<DocumentSnapshot>> userStatusStream(
-    String userId,
-  ) {
+  Stream<DocumentSnapshot> userStatusStream(String userId) {
     return _firestore.collection('users').doc(userId).snapshots();
   }
 
