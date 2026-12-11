@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/salalah_theme.dart';
 import '../../models/message_model.dart';
 
 class ChatReplyBanner extends StatelessWidget {
@@ -15,9 +16,6 @@ class ChatReplyBanner extends StatelessWidget {
     required this.onCancel,
   });
 
-  static const Color _surfaceDark = Color(0xFF141F26);
-  static const Color _gold = Color(0xFFD4AF37);
-
   @override
   Widget build(BuildContext context) {
     final reply = replyingTo;
@@ -28,9 +26,11 @@ class ChatReplyBanner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(10, 4, 10, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: _surfaceDark,
+        color: SalalahTheme.surfaceDark,
         borderRadius: BorderRadius.circular(12),
-        border: const Border(right: BorderSide(color: _gold, width: 3.5)),
+        border: const Border(
+          right: BorderSide(color: SalalahTheme.gold, width: 3.5),
+        ),
       ),
       child: Row(
         children: [
@@ -41,7 +41,7 @@ class ChatReplyBanner extends StatelessWidget {
                 Text(
                   senderLabel,
                   style: const TextStyle(
-                    color: _gold,
+                    color: SalalahTheme.gold,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -68,17 +68,13 @@ class ChatReplyBanner extends StatelessWidget {
 void showChatAttachmentMenu({
   required BuildContext context,
   required VoidCallback onGalleryTap,
-  required VoidCallback onAlbumTap,
   required VoidCallback onCameraTap,
-  required VoidCallback onVideoTap,
-  required VoidCallback onVideoNoteTap,
-  required VoidCallback onScanDocumentTap,
   required VoidCallback onDocumentTap,
   required VoidCallback onAudioTap,
 }) {
   showModalBottomSheet<void>(
     context: context,
-    backgroundColor: const Color(0xFF141F26),
+    backgroundColor: SalalahTheme.surfaceDark,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
@@ -87,70 +83,37 @@ void showChatAttachmentMenu({
         textDirection: TextDirection.rtl,
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
             child: Wrap(
-              spacing: 18,
-              runSpacing: 18,
+              spacing: 28,
+              runSpacing: 20,
               alignment: WrapAlignment.center,
               children: [
                 _attachOption(
                   icon: Icons.photo_library_rounded,
                   label: 'المعرض',
-                  color: const Color(0xFFAC44CF),
+                  startColor: const Color(0xFFC86DD7),
+                  endColor: const Color(0xFF7B1FA2),
                   onTap: () {
                     Navigator.pop(ctx);
                     onGalleryTap();
                   },
                 ),
                 _attachOption(
-                  icon: Icons.collections_rounded,
-                  label: 'ألبوم صور',
-                  color: const Color(0xFF009688),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onAlbumTap();
-                  },
-                ),
-                _attachOption(
                   icon: Icons.camera_alt_rounded,
                   label: 'الكاميرا',
-                  color: const Color(0xFFD3396D),
+                  startColor: const Color(0xFFFF5E7E),
+                  endColor: const Color(0xFFC2185B),
                   onTap: () {
                     Navigator.pop(ctx);
                     onCameraTap();
                   },
                 ),
                 _attachOption(
-                  icon: Icons.videocam_rounded,
-                  label: 'فيديو',
-                  color: const Color(0xFF00A884),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onVideoTap();
-                  },
-                ),
-                _attachOption(
-                  icon: Icons.motion_photos_on_rounded,
-                  label: 'رسالة مرئية',
-                  color: const Color(0xFF2196F3),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onVideoNoteTap();
-                  },
-                ),
-                _attachOption(
-                  icon: Icons.document_scanner_rounded,
-                  label: 'مسح مستند',
-                  color: const Color(0xFFD4AF37),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onScanDocumentTap();
-                  },
-                ),
-                _attachOption(
                   icon: Icons.insert_drive_file_rounded,
                   label: 'مستند',
-                  color: const Color(0xFF7F66FF),
+                  startColor: const Color(0xFF9C88FF),
+                  endColor: const Color(0xFF512DA8),
                   onTap: () {
                     Navigator.pop(ctx);
                     onDocumentTap();
@@ -159,7 +122,8 @@ void showChatAttachmentMenu({
                 _attachOption(
                   icon: Icons.headset_rounded,
                   label: 'صوت',
-                  color: const Color(0xFFEE7B22),
+                  startColor: const Color(0xFFFF9F43),
+                  endColor: const Color(0xFFE65100),
                   onTap: () {
                     Navigator.pop(ctx);
                     onAudioTap();
@@ -177,38 +141,32 @@ void showChatAttachmentMenu({
 Widget _attachOption({
   required IconData icon,
   required String label,
-  required Color color,
+  required Color startColor,
+  required Color endColor,
   required VoidCallback onTap,
 }) {
   return InkWell(
     onTap: onTap,
     borderRadius: BorderRadius.circular(16),
     child: SizedBox(
-      width: 72,
+      width: 68,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: color,
-              boxShadow: [
-                BoxShadow(
-                  color: color.withOpacity(0.4),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+            width: 56,
+            height: 56,
+            decoration: SalalahTheme.attachmentCircleDecoration(
+              startColor,
+              endColor,
             ),
-            child: Icon(icon, color: Colors.white, size: 25),
+            child: Icon(icon, color: Colors.white, size: 26),
           ),
           const SizedBox(height: 8),
           Text(
             label,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
         ],
       ),
