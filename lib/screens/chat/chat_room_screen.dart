@@ -1,7 +1,10 @@
+import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../models/message_model.dart';
 import '../../services/chat_service.dart';
+import '../../services/supabase_storage_service.dart';
 import '../../widgets/chat/chat_input_bar.dart';
 import '../../widgets/chat/message_bubble.dart';
 
@@ -28,6 +31,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   final TextEditingController _msgController = TextEditingController();
   final ChatService _chatService = ChatService();
+  final ImagePicker _picker = ImagePicker();
   bool _isSending = false;
   MessageModel? _replyingTo;
 
@@ -84,13 +88,54 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
+  Future<void> _pickAndSendImage(User currentUser, ImageSource source) async {
+    if (_isSending) return;
+    final picked = await _picker.pickImage(source: source, imageQuality: 75);
+    if (picked == null) return;
+
+    final reply = _replyingTo;
+    setState(() {
+      _isSending = true;
+      _replyingTo = null;
+    });
+
+    try {
+      final imageUrl = await SupabaseStorageService.uploadMediaFile(
+        file: File(picked.path),
+        folder: 'images',
+      );
+      await _chatService.sendTextMessage(
+        senderId: currentUser.uid,
+        senderEmail: currentUser.email ?? '',
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        message: '📷 صورة',
+        type: 'image',
+        mediaUrl: imageUrl,
+        replyToId: reply?.id,
+        replyToText: reply?.message,
+        replyToSender: reply == null
+            ? null
+            : (reply.senderId == currentUser.uid ? 'أنت' : widget.receiverEmail),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر رفع الصورة، تحقق من الاتصال')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
+
   void _showStageNotice(String featureTitle) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$featureTitle جاهز للربط في الخطوة القادمة')),
     );
   }
 
-  void _showAttachmentMenu() {
+  void _showAttachmentMenu(User currentUser) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: _surfaceDark,
@@ -106,21 +151,30 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _attachOption(
-                  icon: Icons.insert_drive_file_rounded,
-                  label: 'مستند',
-                  color: const Color(0xFF7F66FF),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _showStageNotice('إرسال المستندات عبر Supabase');
-                  },
-                ),
-                _attachOption(
                   icon: Icons.photo_library_rounded,
                   label: 'المعرض',
                   color: const Color(0xFFD3396D),
                   onTap: () {
                     Navigator.pop(ctx);
-                    _showStageNotice('إرسال الصور والفيديو عبر Supabase');
+                    _pickAndSendImage(currentUser, ImageSource.gallery);
+                  },
+                ),
+                _attachOption(
+                  icon: Icons.camera_alt_rounded,
+                  label: 'الكاميرا',
+                  color: const Color(0xFF00A884),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _pickAndSendImage(currentUser, ImageSource.camera);
+                  },
+                ),
+                _attachOption(
+                  icon: Icons.insert_drive_file_rounded,
+                  label: 'مستند',
+                  color: const Color(0xFF7F66FF),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showStageNotice('إرسال المستندات');
                   },
                 ),
                 _attachOption(
@@ -130,15 +184,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   onTap: () {
                     Navigator.pop(ctx);
                     _showStageNotice('إرسال المقاطع الصوتية');
-                  },
-                ),
-                _attachOption(
-                  icon: Icons.location_on_rounded,
-                  label: 'الموقع',
-                  color: _waGreenBright,
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _showStageNotice('مشاركة الموقع');
                   },
                 ),
               ],
@@ -423,8 +468,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               controller: _msgController,
               isSending: _isSending,
               onSend: () => _sendMessage(currentUser),
-              onAttachTap: _showAttachmentMenu,
-              onCameraTap: () => _showStageNotice('التقاط صورة بالكاميرا'),
+              onAttachTap: () => _showAttachmentMenu(currentUser),
+              onCameraTap: () =>
+                  _pickAndSendImage(currentUser, ImageSource.camera),
               onMicTap: () => _showStageNotice('تسجيل رسالة صوتية'),
             ),
           ],
