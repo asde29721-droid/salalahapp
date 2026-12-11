@@ -133,7 +133,10 @@ class SelectionActionBar extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'حذف المحدد',
-            icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              color: Colors.redAccent,
+            ),
             onPressed: onDelete,
           ),
         ],
