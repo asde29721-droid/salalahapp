@@ -42,21 +42,25 @@ class ChatService {
     required String receiverId,
     required String receiverEmail,
     required String message,
+    String type = 'text',
+    String? mediaUrl,
+    String? replyToId,
+    String? replyToText,
+    String? replyToSender,
   }) async {
     final cleanMessage = message.trim();
-    if (cleanMessage.isEmpty) return;
+    if (cleanMessage.isEmpty && (mediaUrl == null || mediaUrl.isEmpty)) return;
 
     final roomId = buildChatRoomId(senderId, receiverId);
     final roomRef = _firestore.collection('chat_rooms').doc(roomId);
     final now = FieldValue.serverTimestamp();
-
     final batch = _firestore.batch();
 
     batch.set(
       roomRef,
       {
         'participants': [senderId, receiverId],
-        'lastMessage': cleanMessage,
+        'lastMessage': cleanMessage.isNotEmpty ? cleanMessage : 'ملف وسائط',
         'lastSenderId': senderId,
         'updatedAt': now,
       },
@@ -70,10 +74,55 @@ class ChatService {
       'receiverId': receiverId,
       'receiverEmail': receiverEmail,
       'message': cleanMessage,
-      'type': 'text',
+      'type': type,
+      if (mediaUrl != null) 'mediaUrl': mediaUrl,
+      'isRead': false,
+      'isDeleted': false,
+      if (replyToId != null) 'replyToId': replyToId,
+      if (replyToText != null) 'replyToText': replyToText,
+      if (replyToSender != null) 'replyToSender': replyToSender,
       'timestamp': now,
     });
 
     await batch.commit();
+  }
+
+  Future<void> markMessagesAsRead({
+    required String currentUserId,
+    required String receiverId,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    final unread = await _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages')
+        .where('receiverId', isEqualTo: currentUserId)
+        .where('isRead', isEqualTo: false)
+        .get();
+
+    if (unread.docs.isEmpty) return;
+    final batch = _firestore.batch();
+    for (final doc in unread.docs) {
+      batch.update(doc.reference, {'isRead': true});
+    }
+    await batch.commit();
+  }
+
+  Future<void> deleteMessageForEveryone({
+    required String currentUserId,
+    required String receiverId,
+    required String messageId,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    await _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages')
+        .doc(messageId)
+        .update({
+      'isDeleted': true,
+      'message': 'تم حذف هذه الرسالة',
+      'mediaUrl': null,
+    });
   }
 }
