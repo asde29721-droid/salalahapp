@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 import 'package:salalahapp/services/accounting_service.dart';
+import 'package:salalahapp/services/financial_report_export_service.dart';
+import 'package:salalahapp/services/fx_revaluation_service.dart';
 import 'package:salalahapp/widgets/accounting/financial_report_cards.dart';
 
 class FinancialReportsScreen extends StatefulWidget {
@@ -37,6 +40,8 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
 
   late final AccountingService _service =
       widget.accountingService ?? AccountingService();
+  final FinancialReportExportService _exportService =
+      const FinancialReportExportService();
 
   @override
   void initState() {
@@ -75,9 +80,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
     for (var i = intPart.length - 1; i >= 0; i--) {
       buf.write(intPart[i]);
       count++;
-      if (count % 3 == 0 && i != 0) {
-        buf.write(',');
-      }
+      if (count % 3 == 0 && i != 0) buf.write(',');
     }
     final formattedInt = buf.toString().split('').reversed.join();
     return '${isNeg ? '-' : ''}$formattedInt.$decPart ${_selectedCurrency.symbol}';
@@ -96,6 +99,165 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       case AccountType.expense:
         return 'مصروفات';
     }
+  }
+
+  Future<void> _exportCurrentReportCsv(FinancialSnapshot snapshot) async {
+    final String csv;
+    final String reportTitle;
+
+    switch (_selectedReportIndex) {
+      case 1:
+        reportTitle = 'قائمة الدخل الشامل';
+        csv = _exportService.buildIncomeStatementCsv(
+          companyName: widget.companyName,
+          currency: _selectedCurrency,
+          snapshot: snapshot,
+          convertFromYer: _convertFromYer,
+        );
+        break;
+      case 2:
+        reportTitle = 'قائمة المركز المالي';
+        csv = _exportService.buildBalanceSheetCsv(
+          companyName: widget.companyName,
+          currency: _selectedCurrency,
+          snapshot: snapshot,
+          convertFromYer: _convertFromYer,
+        );
+        break;
+      case 0:
+      default:
+        reportTitle = 'ميزان المراجعة';
+        csv = _exportService.buildTrialBalanceCsv(
+          companyName: widget.companyName,
+          currency: _selectedCurrency,
+          snapshot: snapshot,
+          convertFromYer: _convertFromYer,
+        );
+    }
+
+    await Clipboard.setData(ClipboardData(text: csv));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'تم استخراج ($reportTitle) بصيغة Excel / CSV ونسخه للحافظة بنجاح.',
+          style: GoogleFonts.cairo(color: Colors.white, fontSize: 12),
+        ),
+        backgroundColor: const Color(0xFF1F8A5B),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _showFxRevaluationDialog() async {
+    final fxService = FxRevaluationService(engine: _service);
+    final preview = fxService.previewRevaluation(
+      accounts: widget.accounts,
+      entries: widget.entries,
+      closingRatesToYer: _ratesToYer,
+      valuationDate: DateTime.now(),
+    );
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: _cardDark,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: _gold.withAlpha(110)),
+          ),
+          title: Text(
+            'إعادة تقييم فروقات الصرف (IAS 21)',
+            style: GoogleFonts.cairo(
+              color: _gold,
+              fontSize: 14.5,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: !preview.hasAdjustments
+                ? Text(
+                    'لا توجد فروقات تقييم عملات أجنبية غير محققة حتى تاريخه.',
+                    style: GoogleFonts.cairo(
+                      color: Colors.white70,
+                      fontSize: 12.5,
+                    ),
+                  )
+                : SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ...preview.items.map(
+                          (item) => Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: _bgDark,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.white12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${item.accountName} (${item.currency.code})',
+                                  style: GoogleFonts.cairo(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'الرصيد الأجنبي: ${item.foreignBalance.toStringAsFixed(2)} ${item.currency.code}',
+                                  style: GoogleFonts.cairo(
+                                    color: Colors.white70,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                                Text(
+                                  'فرق التقييم غير المحقق: ${item.unrealizedGainLossYer.toStringAsFixed(2)} ر.ي',
+                                  style: GoogleFonts.cairo(
+                                    color: item.unrealizedGainLossYer >= 0
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFFF87171),
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const Divider(color: Colors.white12),
+                        Text(
+                          'صافي فروقات التقييم: ${preview.netGainLossYer.toStringAsFixed(2)} ر.ي',
+                          style: GoogleFonts.cairo(
+                            color: _gold,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'إغلاق',
+                style: GoogleFonts.cairo(color: Colors.white70),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -117,18 +279,30 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'التقارير المالية المعتمدة (IFRS / IAS)',
+                'القوائم المالية المعتمدة (IFRS / IAS)',
                 style: GoogleFonts.cairo(
-                  fontSize: 15.5,
+                  fontSize: 15,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               Text(
-                '${widget.companyName} • العملة: ${_selectedCurrency.arabicName} (${_selectedCurrency.code})',
-                style: GoogleFonts.cairo(fontSize: 11.5, color: _gold),
+                '${widget.companyName} • عملة العرض: ${_selectedCurrency.code}',
+                style: GoogleFonts.cairo(fontSize: 11, color: _gold),
               ),
             ],
           ),
+          actions: [
+            IconButton(
+              onPressed: _showFxRevaluationDialog,
+              tooltip: 'إعادة تقييم فروقات الصرف (IAS 21)',
+              icon: const Icon(Icons.currency_exchange, color: _gold),
+            ),
+            IconButton(
+              onPressed: () => _exportCurrentReportCsv(snapshot),
+              tooltip: 'استخراج التقرير المالي (Excel / CSV)',
+              icon: const Icon(Icons.download_outlined, color: _gold),
+            ),
+          ],
         ),
         body: Column(
           children: [
@@ -196,7 +370,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       child: Row(
         children: [
           Text(
-            'العملة:',
+            'عملة العرض المحاسبي:',
             style: GoogleFonts.cairo(
               color: Colors.white70,
               fontSize: 12,
@@ -246,9 +420,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           final active = _selectedReportIndex == index;
           return Expanded(
             child: Padding(
-              padding: EdgeInsets.only(
-                left: index < tabs.length - 1 ? 8 : 0,
-              ),
+              padding: EdgeInsets.only(left: index < tabs.length - 1 ? 8 : 0),
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: () => setState(() => _selectedReportIndex = index),
