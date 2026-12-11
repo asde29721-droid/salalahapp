@@ -99,3 +99,11 @@ jobs:
           name: android-obfuscation-symbols
           path: build/symbols/android
           retention-days: 14
+
+      - name: Upload release APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: salalahapp-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
