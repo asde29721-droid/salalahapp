@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -129,6 +130,52 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
+  Future<void> _pickAndSendFile(User currentUser) async {
+    if (_isSending) return;
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
+    );
+    final path = result?.files.single.path;
+    if (path == null) return;
+
+    final fileName = result!.files.single.name;
+    final reply = _replyingTo;
+    setState(() {
+      _isSending = true;
+      _replyingTo = null;
+    });
+
+    try {
+      final fileUrl = await SupabaseStorageService.uploadMediaFile(
+        file: File(path),
+        folder: 'documents',
+      );
+      await _chatService.sendTextMessage(
+        senderId: currentUser.uid,
+        senderEmail: currentUser.email ?? '',
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        message: fileName,
+        type: 'file',
+        mediaUrl: fileUrl,
+        replyToId: reply?.id,
+        replyToText: reply?.message,
+        replyToSender: reply == null
+            ? null
+            : (reply.senderId == currentUser.uid ? 'أنت' : widget.receiverEmail),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر رفع المستند، تحقق من الاتصال')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
+
   void _showStageNotice(String featureTitle) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$featureTitle جاهز للربط في الخطوة القادمة')),
@@ -174,7 +221,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   color: const Color(0xFF7F66FF),
                   onTap: () {
                     Navigator.pop(ctx);
-                    _showStageNotice('إرسال المستندات');
+                    _pickAndSendFile(currentUser);
                   },
                 ),
                 _attachOption(
