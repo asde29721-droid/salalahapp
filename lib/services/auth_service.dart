@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:salalahapp/models/accounting_models.dart';
 
 class AuthResult {
   const AuthResult({
@@ -11,6 +12,22 @@ class AuthResult {
   final bool success;
   final String? message;
   final bool needsVerification;
+}
+
+class UserAccessProfile {
+  const UserAccessProfile({
+    required this.uid,
+    required this.displayName,
+    required this.companyId,
+    required this.companyName,
+    required this.role,
+  });
+
+  final String uid;
+  final String displayName;
+  final String companyId;
+  final String companyName;
+  final UserRole role;
 }
 
 class AuthService {
@@ -84,6 +101,7 @@ class AuthService {
       }
 
       final String cleanName = name.trim();
+      await user.updateDisplayName(cleanName);
 
       await _firestore.collection('users').doc(user.uid).set({
         'uid': user.uid,
@@ -93,7 +111,8 @@ class AuthService {
         'role': 'owner',
         'companyId': user.uid,
         'createdAt': FieldValue.serverTimestamp(),
-      });
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
 
       await _firestore.collection('companies').doc(user.uid).set({
         'companyId': user.uid,
@@ -101,7 +120,7 @@ class AuthService {
             isArabic ? 'شركة $cleanName' : "$cleanName's Company",
         'ownerId': user.uid,
         'createdAt': FieldValue.serverTimestamp(),
-      });
+      }, SetOptions(merge: true));
 
       await user.sendEmailVerification();
 
@@ -141,6 +160,74 @@ class AuthService {
             : 'Failed to send reset link.',
       );
     }
+  }
+
+  Future<void> signOut() async {
+    await _auth.signOut();
+  }
+
+  Future<UserAccessProfile> fetchAccessProfile(User user) async {
+    final String fallbackName = _resolveFallbackName(user);
+    try {
+      final doc = await _firestore.collection('users').doc(user.uid).get();
+      final data = doc.data();
+
+      final String name = (data?['name'] as String?)?.trim() ?? '';
+      final String companyId = (data?['companyId'] as String?)?.trim() ?? '';
+      final String resolvedCompanyId =
+          companyId.isNotEmpty ? companyId : user.uid;
+      final UserRole role = _parseRole(data?['role'] as String?);
+
+      String companyName = 'صلالة للمحاسبة';
+      final companyDoc =
+          await _firestore.collection('companies').doc(resolvedCompanyId).get();
+      final rawCompanyName =
+          (companyDoc.data()?['companyName'] as String?)?.trim() ?? '';
+      if (rawCompanyName.isNotEmpty) {
+        companyName = rawCompanyName;
+      }
+
+      return UserAccessProfile(
+        uid: user.uid,
+        displayName: name.isNotEmpty ? name : fallbackName,
+        companyId: resolvedCompanyId,
+        companyName: companyName,
+        role: role,
+      );
+    } catch (_) {
+      return UserAccessProfile(
+        uid: user.uid,
+        displayName: fallbackName,
+        companyId: user.uid,
+        companyName: 'صلالة للمحاسبة',
+        role: _defaultNonOwnerRole(),
+      );
+    }
+  }
+
+  String _resolveFallbackName(User user) {
+    final String name = (user.displayName ?? '').trim();
+    if (name.isNotEmpty) return name;
+    final String email = (user.email ?? '').trim();
+    if (email.contains('@')) return email.split('@').first;
+    return 'مستخدم صلالة';
+  }
+
+  UserRole _defaultNonOwnerRole() {
+    for (final r in UserRole.values) {
+      if (r != UserRole.owner) return r;
+    }
+    return UserRole.owner;
+  }
+
+  UserRole _parseRole(String? rawRole) {
+    final String normalized = (rawRole ?? '').trim().toLowerCase();
+    for (final role in UserRole.values) {
+      if (role.name.toLowerCase() == normalized) {
+        return role;
+      }
+    }
+    return _defaultNonOwnerRole();
   }
 
   String _mapAuthError(String code, bool isArabic) {
