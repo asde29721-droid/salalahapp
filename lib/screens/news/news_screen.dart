@@ -5,6 +5,13 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:xml/xml.dart' as xml;
 
+class _NewsChannel {
+  final String name;
+  final String url;
+
+  const _NewsChannel(this.name, this.url);
+}
+
 class _NewsItem {
   final String title;
   final String link;
@@ -26,66 +33,65 @@ class NewsScreen extends StatefulWidget {
 
 class _NewsScreenState extends State<NewsScreen> {
   // 14 قناة إخبارية: القنوات العربية أولاً (من اليمين) تليها القنوات الإنجليزية
-  static const List> _channels = [
+  static const _channels = [
     // --- القنوات العربية (8 قنوات) ---
-    {
-      'name': 'الجزيرة',
-      'url':
-          'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9',
-    },
-    {
-      'name': 'العربية',
-      'url': 'https://www.alarabiya.net/.mrss/ar.xml',
-    },
-    {
-      'name': 'القاهرة الإخبارية',
-      'url': 'https://www.youm7.com/rss/SectionRss?SectionID=65',
-    },
-    {
-      'name': 'الجزيرة مباشر',
-      'url': 'https://mubasher.aljazeera.net/rss.xml',
-    },
-    {
-      'name': 'BBC عربي',
-      'url': 'https://feeds.bbci.co.uk/arabic/rss.xml',
-    },
-    {
-      'name': 'سكاي نيوز عربية',
-      'url': 'https://www.skynewsarabia.com/web/rss/2/rss.xml',
-    },
-    {
-      'name': 'فرانس 24 عربي',
-      'url': 'https://www.france24.com/ar/rss',
-    },
-    {
-      'name': 'RT عربي',
-      'url': 'https://arabic.rt.com/rss/',
-    },
+    _NewsChannel(
+      'الجزيرة',
+      'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9',
+    ),
+    _NewsChannel(
+      'العربية',
+      'https://www.alarabiya.net/.mrss/ar.xml',
+    ),
+    _NewsChannel(
+      'القاهرة الإخبارية',
+      'https://www.youm7.com/rss/SectionRss?SectionID=65',
+    ),
+    _NewsChannel(
+      'الجزيرة مباشر',
+      'https://mubasher.aljazeera.net/rss.xml',
+    ),
+    _NewsChannel(
+      'BBC عربي',
+      'https://feeds.bbci.co.uk/arabic/rss.xml',
+    ),
+    _NewsChannel(
+      'سكاي نيوز عربية',
+      'https://www.skynewsarabia.com/web/rss/2/rss.xml',
+    ),
+    _NewsChannel(
+      'فرانس 24 عربي',
+      'https://www.france24.com/ar/rss',
+    ),
+    _NewsChannel(
+      'RT عربي',
+      'https://arabic.rt.com/rss/',
+    ),
     // --- القنوات الإنجليزية (6 قنوات) ---
-    {
-      'name': 'Al Jazeera',
-      'url': 'https://www.aljazeera.com/xml/rss/all.xml',
-    },
-    {
-      'name': 'BBC News',
-      'url': 'https://feeds.bbci.co.uk/news/rss.xml',
-    },
-    {
-      'name': 'CNN',
-      'url': 'https://rss.cnn.com/rss/edition.rss',
-    },
-    {
-      'name': 'Sky News',
-      'url': 'https://feeds.skynews.com/feeds/rss/world.xml',
-    },
-    {
-      'name': 'France 24',
-      'url': 'https://www.france24.com/en/rss',
-    },
-    {
-      'name': 'DW News',
-      'url': 'https://rss.dw.com/rdf/rss-en-all',
-    },
+    _NewsChannel(
+      'Al Jazeera',
+      'https://www.aljazeera.com/xml/rss/all.xml',
+    ),
+    _NewsChannel(
+      'BBC News',
+      'https://feeds.bbci.co.uk/news/rss.xml',
+    ),
+    _NewsChannel(
+      'CNN',
+      'https://rss.cnn.com/rss/edition.rss',
+    ),
+    _NewsChannel(
+      'Sky News',
+      'https://feeds.skynews.com/feeds/rss/world.xml',
+    ),
+    _NewsChannel(
+      'France 24',
+      'https://www.france24.com/en/rss',
+    ),
+    _NewsChannel(
+      'DW News',
+      'https://rss.dw.com/rdf/rss-en-all',
+    ),
   ];
 
   @override
@@ -113,7 +119,7 @@ class _NewsScreenState extends State<NewsScreen> {
               indicatorColor: const Color(0xFFD4AF37),
               labelColor: const Color(0xFFD4AF37),
               unselectedLabelColor: Colors.white70,
-              tabs: _channels.map((c) => Tab(text: c['name'])).toList(),
+              tabs: _channels.map((c) => Tab(text: c.name)).toList(),
             ),
           ),
           body: Column(
@@ -122,7 +128,7 @@ class _NewsScreenState extends State<NewsScreen> {
               Expanded(
                 child: TabBarView(
                   children: _channels
-                      .map((c) => NewsListView(feedUrl: c['url']!))
+                      .map((c) => NewsListView(feedUrl: c.url))
                       .toList(),
                 ),
               ),
