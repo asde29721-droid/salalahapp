@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../core/theme/salalah_theme.dart';
 import '../../services/chat_service.dart';
 
 class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -34,10 +35,6 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.onMenuAction,
   });
 
-  static const Color _surfaceDark = Color(0xFF141F26);
-  static const Color _waGreenBright = Color(0xFF25D366);
-  static const Color _waGreenDeep = Color(0xFF075E54);
-
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
@@ -63,7 +60,7 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
             'يكتب الآن...',
             style: TextStyle(
               fontSize: 11.5,
-              color: _waGreenBright,
+              color: SalalahTheme.waGreenBright,
               fontWeight: FontWeight.w600,
             ),
           );
@@ -76,7 +73,10 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
             if (data?['isOnline'] == true) {
               return const Text(
                 'متصل الآن',
-                style: TextStyle(fontSize: 11.5, color: _waGreenBright),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: SalalahTheme.waGreenBright,
+                ),
               );
             }
             return Text(
@@ -104,15 +104,7 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
           child: Container(
             width: 34,
             height: 34,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [_waGreenBright, _waGreenDeep],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: Colors.white24, width: 0.8),
-            ),
+            decoration: SalalahTheme.shadedRoundedDecoration(),
             child: Icon(icon, color: Colors.white, size: 18),
           ),
         ),
@@ -126,7 +118,7 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
         receiverEmail.isNotEmpty ? receiverEmail[0].toUpperCase() : '?';
 
     return AppBar(
-      backgroundColor: _surfaceDark,
+      backgroundColor: SalalahTheme.surfaceDark,
       iconTheme: const IconThemeData(color: Colors.white),
       titleSpacing: 0,
       title: isSearching
@@ -135,7 +127,7 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
               autofocus: true,
               style: const TextStyle(color: Colors.white, fontSize: 15),
               decoration: const InputDecoration(
-                hintText: 'بحث في الرسائل...',
+                hintText: 'بحث...',
                 hintStyle: TextStyle(color: Colors.white54),
                 border: InputBorder.none,
               ),
@@ -145,7 +137,7 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
               children: [
                 CircleAvatar(
                   radius: 18,
-                  backgroundColor: _waGreenDeep,
+                  backgroundColor: SalalahTheme.waGreenDeep,
                   child: Text(
                     initial,
                     style: const TextStyle(
@@ -185,23 +177,23 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
           : [
               _shadedButton(
                 icon: Icons.videocam_rounded,
-                tooltip: 'اتصال فيديو',
+                tooltip: 'مكالمة فيديو',
                 onTap: onVideoCallTap,
               ),
               _shadedButton(
                 icon: Icons.call_rounded,
-                tooltip: 'اتصال صوتي',
+                tooltip: 'مكالمة صوتية',
                 onTap: onVoiceCallTap,
               ),
               PopupMenuButton<String>(
-                color: _surfaceDark,
+                color: SalalahTheme.surfaceDark,
                 icon: const Icon(Icons.more_vert, color: Colors.white),
                 onSelected: onMenuAction,
                 itemBuilder: (context) => [
                   const PopupMenuItem(
                     value: 'search',
                     child: Text(
-                      'بحث في المحادثة',
+                      'بحث',
                       style: TextStyle(color: Colors.white),
                     ),
                   ),
@@ -222,7 +214,7 @@ class ChatRoomAppBar extends StatelessWidget implements PreferredSizeWidget {
                   PopupMenuItem(
                     value: 'block',
                     child: Text(
-                      isBlocked ? 'إلغاء حظر المستخدم' : 'حظر المستخدم',
+                      isBlocked ? 'إلغاء الحظر' : 'حظر',
                       style: const TextStyle(color: Colors.redAccent),
                     ),
                   ),
