@@ -92,6 +92,7 @@ class ChatService {
     String? replyToId,
     String? replyToText,
     String? replyToSender,
+    bool isForwarded = false,
   }) async {
     final cleanMessage = message.trim();
     if (cleanMessage.isEmpty && (mediaUrl == null || mediaUrl.isEmpty)) return;
@@ -125,12 +126,180 @@ class ChatService {
       'isRead': false,
       'isDeleted': false,
       'isEdited': false,
+      'isForwarded': isForwarded,
+      'isPinned': false,
       if (replyToId != null) 'replyToId': replyToId,
       if (replyToText != null) 'replyToText': replyToText,
       if (replyToSender != null) 'replyToSender': replyToSender,
       'timestamp': now,
     });
 
+    await batch.commit();
+  }
+
+  Future<void> forwardMessages({
+    required String senderId,
+    required String senderEmail,
+    required String targetReceiverId,
+    required String targetReceiverEmail,
+    required List<MessageModel> messages,
+  }) async {
+    final validMessages = messages
+        .where((m) =>
+            !m.isDeleted &&
+            (m.message.trim().isNotEmpty ||
+                (m.mediaUrl != null && m.mediaUrl!.isNotEmpty)))
+        .toList();
+    if (validMessages.isEmpty) return;
+
+    final roomId = buildChatRoomId(senderId, targetReceiverId);
+    final roomRef = _firestore.collection('chat_rooms').doc(roomId);
+    final now = FieldValue.serverTimestamp();
+    final batch = _firestore.batch();
+
+    final lastMsg = validMessages.last;
+    final previewText = lastMsg.message.trim().isNotEmpty
+        ? lastMsg.message.trim()
+        : 'ملف وسائط';
+
+    batch.set(
+      roomRef,
+      {
+        'participants': [senderId, targetReceiverId],
+        'lastMessage': previewText,
+        'lastSenderId': senderId,
+        'updatedAt': now,
+        'typing': {senderId: false},
+      },
+      SetOptions(merge: true),
+    );
+
+    for (final msg in validMessages) {
+      final newMessageRef = roomRef.collection('messages').doc();
+      batch.set(newMessageRef, {
+        'senderId': senderId,
+        'senderEmail': senderEmail,
+        'receiverId': targetReceiverId,
+        'receiverEmail': targetReceiverEmail,
+        'message': msg.message.trim(),
+        'type': msg.type,
+        if (msg.mediaUrl != null && msg.mediaUrl!.isNotEmpty)
+          'mediaUrl': msg.mediaUrl,
+        'isRead': false,
+        'isDeleted': false,
+        'isEdited': false,
+        'isForwarded': true,
+        'isPinned': false,
+        'timestamp': now,
+      });
+    }
+
+    await batch.commit();
+  }
+
+  Future<void> togglePinMessage({
+    required String currentUserId,
+    required String receiverId,
+    required String messageId,
+    required bool pin,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    final messagesRef = _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages');
+
+    final batch = _firestore.batch();
+
+    if (pin) {
+      final existingPinned =
+          await messagesRef.where('isPinned', isEqualTo: true).get();
+      for (final doc in existingPinned.docs) {
+        if (doc.id != messageId) {
+          batch.update(doc.reference, {
+            'isPinned': false,
+            'pinnedAt': FieldValue.delete(),
+            'pinnedBy': FieldValue.delete(),
+          });
+        }
+      }
+      batch.update(messagesRef.doc(messageId), {
+        'isPinned': true,
+        'pinnedAt': FieldValue.serverTimestamp(),
+        'pinnedBy': currentUserId,
+      });
+    } else {
+      batch.update(messagesRef.doc(messageId), {
+        'isPinned': false,
+        'pinnedAt': FieldValue.delete(),
+        'pinnedBy': FieldValue.delete(),
+      });
+    }
+
+    await batch.commit();
+  }
+
+  Future<void> toggleStarMessage({
+    required String currentUserId,
+    required String receiverId,
+    required String messageId,
+    required bool star,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    await _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages')
+        .doc(messageId)
+        .update({
+      'starredBy': star
+          ? FieldValue.arrayUnion([currentUserId])
+          : FieldValue.arrayRemove([currentUserId]),
+    });
+  }
+
+  Future<void> starMessagesBatch({
+    required String currentUserId,
+    required String receiverId,
+    required List<String> messageIds,
+    required bool star,
+  }) async {
+    if (messageIds.isEmpty) return;
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    final messagesRef = _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages');
+    final batch = _firestore.batch();
+
+    for (final id in messageIds) {
+      batch.update(messagesRef.doc(id), {
+        'starredBy': star
+            ? FieldValue.arrayUnion([currentUserId])
+            : FieldValue.arrayRemove([currentUserId]),
+      });
+    }
+    await batch.commit();
+  }
+
+  Future<void> deleteMessagesForMeBatch({
+    required String currentUserId,
+    required String receiverId,
+    required List<String> messageIds,
+  }) async {
+    if (messageIds.isEmpty) return;
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    final messagesRef = _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages');
+    final batch = _firestore.batch();
+
+    for (final id in messageIds) {
+      batch.update(messagesRef.doc(id), {
+        'deletedFor': FieldValue.arrayUnion([currentUserId]),
+      });
+    }
     await batch.commit();
   }
 
@@ -243,6 +412,7 @@ class ChatService {
         .doc(messageId)
         .update({
       'isDeleted': true,
+      'isPinned': false,
       'message': 'تم حذف هذه الرسالة',
       'mediaUrl': null,
       'reactions': FieldValue.delete(),
