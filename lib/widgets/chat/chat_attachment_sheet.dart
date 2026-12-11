@@ -68,8 +68,11 @@ class ChatReplyBanner extends StatelessWidget {
 void showChatAttachmentMenu({
   required BuildContext context,
   required VoidCallback onGalleryTap,
+  required VoidCallback onAlbumTap,
   required VoidCallback onCameraTap,
   required VoidCallback onVideoTap,
+  required VoidCallback onVideoNoteTap,
+  required VoidCallback onScanDocumentTap,
   required VoidCallback onDocumentTap,
   required VoidCallback onAudioTap,
 }) {
@@ -84,9 +87,9 @@ void showChatAttachmentMenu({
         textDirection: TextDirection.rtl,
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 20),
+            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
             child: Wrap(
-              spacing: 26,
+              spacing: 18,
               runSpacing: 18,
               alignment: WrapAlignment.center,
               children: [
@@ -97,6 +100,15 @@ void showChatAttachmentMenu({
                   onTap: () {
                     Navigator.pop(ctx);
                     onGalleryTap();
+                  },
+                ),
+                _attachOption(
+                  icon: Icons.collections_rounded,
+                  label: 'ألبوم صور',
+                  color: const Color(0xFF009688),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onAlbumTap();
                   },
                 ),
                 _attachOption(
@@ -115,6 +127,24 @@ void showChatAttachmentMenu({
                   onTap: () {
                     Navigator.pop(ctx);
                     onVideoTap();
+                  },
+                ),
+                _attachOption(
+                  icon: Icons.motion_photos_on_rounded,
+                  label: 'رسالة مرئية',
+                  color: const Color(0xFF2196F3),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onVideoNoteTap();
+                  },
+                ),
+                _attachOption(
+                  icon: Icons.document_scanner_rounded,
+                  label: 'مسح مستند',
+                  color: const Color(0xFFD4AF37),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onScanDocumentTap();
                   },
                 ),
                 _attachOption(
@@ -154,13 +184,13 @@ Widget _attachOption({
     onTap: onTap,
     borderRadius: BorderRadius.circular(16),
     child: SizedBox(
-      width: 68,
+      width: 72,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 54,
-            height: 54,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: color,
@@ -172,12 +202,13 @@ Widget _attachOption({
                 ),
               ],
             ),
-            child: Icon(icon, color: Colors.white, size: 26),
+            child: Icon(icon, color: Colors.white, size: 25),
           ),
           const SizedBox(height: 8),
           Text(
             label,
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, fontSize: 11.5),
           ),
         ],
       ),
