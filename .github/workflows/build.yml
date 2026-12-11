@@ -33,6 +33,54 @@ jobs:
             flutter create --platforms=android --project-name salalahapp .
           fi
 
+      - name: Configure Android SDK 35 and required permissions
+        run: |
+          python3 - <<'EOF'
+          import pathlib
+          import re
+
+          for gradle_path in [
+              pathlib.Path("android/app/build.gradle"),
+              pathlib.Path("android/app/build.gradle.kts"),
+          ]:
+              if gradle_path.exists():
+                  text = gradle_path.read_text(encoding="utf-8")
+                  text = re.sub(
+                      r"(?m)^(\s*compileSdk(?:Version)?\b\s*=?\s*).*$",
+                      r"\g<1>35",
+                      text,
+                  )
+                  text = re.sub(
+                      r"(?m)^(\s*minSdk(?:Version)?\b\s*=?\s*).*$",
+                      r"\g<1>23",
+                      text,
+                  )
+                  gradle_path.write_text(text, encoding="utf-8")
+
+          manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          if manifest_path.exists():
+              xml = manifest_path.read_text(encoding="utf-8")
+              permissions = [
+                  "android.permission.INTERNET",
+                  "android.permission.RECORD_AUDIO",
+                  "android.permission.MODIFY_AUDIO_SETTINGS",
+                  "android.permission.CAMERA",
+                  "android.permission.READ_CONTACTS",
+              ]
+              missing = [
+                  f'    <uses-permission android:name="{p}" />'
+                  for p in permissions
+                  if p not in xml
+              ]
+              if missing and "<application" in xml:
+                  xml = xml.replace(
+                      "<application",
+                      "\n".join(missing) + "\n    <application",
+                      1,
+                  )
+                  manifest_path.write_text(xml, encoding="utf-8")
+          EOF
+
       - name: Install dependencies
         run: flutter pub get
 
