@@ -33,6 +33,7 @@ dependencies:
   audioplayers: ^6.1.0
   video_player: 2.9.2
   path_provider: ^2.1.4
+  pdf: 3.11.1
 
 dev_dependencies:
   flutter_test:
