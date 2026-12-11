@@ -18,6 +18,8 @@ void main() {
 
     cashYer = const AccountNode(
       id: '1101',
+      code: '1101',
+      level: 3,
       name: 'الصندوق الرئيسي بالريال اليمني',
       type: AccountType.asset,
       normalBalance: NormalBalance.debit,
@@ -25,6 +27,8 @@ void main() {
     );
     bankUsd = const AccountNode(
       id: '1102',
+      code: '1102',
+      level: 3,
       name: 'البنك بالدولار الأمريكي',
       type: AccountType.asset,
       normalBalance: NormalBalance.debit,
@@ -32,6 +36,8 @@ void main() {
     );
     capital = const AccountNode(
       id: '3101',
+      code: '3101',
+      level: 3,
       name: 'رأس المال المدفوع',
       type: AccountType.equity,
       normalBalance: NormalBalance.credit,
@@ -39,6 +45,8 @@ void main() {
     );
     salesRevenue = const AccountNode(
       id: '4101',
+      code: '4101',
+      level: 3,
       name: 'إيرادات المبيعات',
       type: AccountType.revenue,
       normalBalance: NormalBalance.credit,
@@ -46,6 +54,8 @@ void main() {
     );
     fxGainLoss = const AccountNode(
       id: '4201',
+      code: '4201',
+      level: 3,
       name: 'أرباح وخسائر فروقات العملة (IAS 21)',
       type: AccountType.revenue,
       normalBalance: NormalBalance.credit,
@@ -298,10 +308,10 @@ void main() {
       sku: 'PALM-20L',
       name: 'زيت نخيل 20 لتر',
       unit: 'جالون',
+      preferredCurrency: AppCurrency.yer,
       quantityOnHand: 100,
       weightedAvgCostYer: 10000,
-      inventoryAccountId: '1101',
-      cogsAccountId: '4101',
+      salePriceYer: 13000,
     );
 
     final buyRes = service.applyPurchaseToInventory(
