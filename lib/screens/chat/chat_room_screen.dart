@@ -24,10 +24,24 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   static const Color _surfaceDark = Color(0xFF141F26);
   static const Color _waGreenBright = Color(0xFF25D366);
   static const Color _waGreenDeep = Color(0xFF075E54);
+  static const Color _gold = Color(0xFFD4AF37);
 
   final TextEditingController _msgController = TextEditingController();
   final ChatService _chatService = ChatService();
   bool _isSending = false;
+  MessageModel? _replyingTo;
+
+  @override
+  void initState() {
+    super.initState();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) {
+      _chatService.markMessagesAsRead(
+        currentUserId: uid,
+        receiverId: widget.receiverId,
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -39,7 +53,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final msg = _msgController.text.trim();
     if (msg.isEmpty || _isSending) return;
 
-    setState(() => _isSending = true);
+    final reply = _replyingTo;
+    setState(() {
+      _isSending = true;
+      _replyingTo = null;
+    });
     _msgController.clear();
 
     try {
@@ -49,6 +67,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         receiverId: widget.receiverId,
         receiverEmail: widget.receiverEmail,
         message: msg,
+        replyToId: reply?.id,
+        replyToText: reply?.message,
+        replyToSender: reply == null
+            ? null
+            : (reply.senderId == currentUser.uid ? 'أنت' : widget.receiverEmail),
       );
     } catch (_) {
       if (mounted) {
@@ -202,6 +225,52 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
+  Widget _buildReplyBanner(String currentUid) {
+    final reply = _replyingTo;
+    if (reply == null) return const SizedBox.shrink();
+    final senderLabel =
+        reply.senderId == currentUid ? 'أنت' : widget.receiverEmail;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: _surfaceDark,
+        borderRadius: BorderRadius.circular(12),
+        border: const Border(right: BorderSide(color: _gold, width: 3.5)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  senderLabel,
+                  style: const TextStyle(
+                    color: _gold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  reply.message,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close, color: Colors.white54, size: 18),
+            onPressed: () => setState(() => _replyingTo = null),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -262,10 +331,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     ),
                     const Text(
                       'متصل الآن',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: _waGreenBright,
-                      ),
+                      style: TextStyle(fontSize: 11.5, color: _waGreenBright),
                     ),
                   ],
                 ),
@@ -311,6 +377,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   }
 
                   final messages = snapshot.data ?? const <MessageModel>[];
+                  final hasUnread = messages.any(
+                    (m) => m.receiverId == currentUser.uid && !m.isRead,
+                  );
+                  if (hasUnread) {
+                    _chatService.markMessagesAsRead(
+                      currentUserId: currentUser.uid,
+                      receiverId: widget.receiverId,
+                    );
+                  }
+
                   if (messages.isEmpty) {
                     return const Center(
                       child: Text(
@@ -330,12 +406,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       return MessageBubble(
                         message: message,
                         isMe: isMe,
+                        onReply: () => setState(() => _replyingTo = message),
+                        onDelete: () => _chatService.deleteMessageForEveryone(
+                          currentUserId: currentUser.uid,
+                          receiverId: widget.receiverId,
+                          messageId: message.id,
+                        ),
                       );
                     },
                   );
                 },
               ),
             ),
+            _buildReplyBanner(currentUser.uid),
             ChatInputBar(
               controller: _msgController,
               isSending: _isSending,
