@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:salalahapp/models/accounting_models.dart';
+import 'package:salalahapp/services/accounting_service.dart';
 
 class ChatGateBanner extends StatelessWidget {
   static const Color _cardDark = Color(0xFF141419);
