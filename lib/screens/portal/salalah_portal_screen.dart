@@ -295,7 +295,7 @@ class SalalahPortalScreen extends StatelessWidget {
                             ],
                             features: const [
                               'معايير دولية',
-                              'تقارير سحابية',
+                              'تقارير فورية',
                               'أمان مالي',
                             ],
                             onTap: () => _openAccounting(context),
@@ -316,7 +316,7 @@ class SalalahPortalScreen extends StatelessWidget {
                       border: Border.all(color: _gold.withOpacity(0.45)),
                     ),
                     child: const Text(
-                      'صلالة • معايير دولية وأمان سحابي متكامل',
+                      'صلالة • معايير دولية وحماية وأمان متكامل',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: _goldLight,
