@@ -1,6 +1,5 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:salalahapp/services/auth_service.dart';
 
 class SalalahAuthScreen extends StatefulWidget {
   const SalalahAuthScreen({super.key});
@@ -10,6 +9,7 @@ class SalalahAuthScreen extends StatefulWidget {
 }
 
 class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
+  final AuthService _authService = AuthService.instance;
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
@@ -60,46 +60,28 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
 
     setState(() => _isLoading = true);
     try {
-      if (_isLoginMode) {
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email,
-          password: password,
+      final AuthResult result = _isLoginMode
+          ? await _authService.signIn(
+              email: email,
+              password: password,
+              isArabic: true,
+            )
+          : await _authService.signUp(
+              name: name,
+              phone: phone,
+              email: email,
+              password: password,
+              isArabic: true,
+            );
+
+      if (!result.success) {
+        _showMsg(result.message ?? 'تعذر إتمام العملية.');
+      } else if (result.needsVerification) {
+        _showMsg(
+          'تم إنشاء الحساب بنجاح. يرجى تأكيد بريدك الإلكتروني من الرابط المرسل.',
+          isError: false,
         );
-      } else {
-        final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-        final user = cred.user;
-        if (user != null) {
-          await user.updateDisplayName(name);
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .set({
-            'uid': user.uid,
-            'name': name,
-            'email': email,
-            'phone': phone,
-            'role': 'owner',
-            'createdAt': DateTime.now().toIso8601String(),
-          }, SetOptions(merge: true));
-        }
       }
-    } on FirebaseAuthException catch (e) {
-      String msg = 'تعذر إتمام العملية: ${e.message}';
-      if (e.code == 'user-not-found') {
-        msg = 'هذا البريد الإلكتروني غير مسجل.';
-      } else if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
-        msg = 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-      } else if (e.code == 'email-already-in-use') {
-        msg = 'هذا البريد الإلكتروني مسجل مسبقاً.';
-      } else if (e.code == 'operation-not-allowed') {
-        msg = 'يرجى تفعيل الدخول بالبريد الإلكتروني من لوحة Firebase.';
-      }
-      _showMsg(msg);
-    } catch (e) {
-      _showMsg('حدث خطأ غير متوقع: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
