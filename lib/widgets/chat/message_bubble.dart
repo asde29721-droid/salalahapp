@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../models/message_model.dart';
 
 class MessageBubble extends StatelessWidget {
@@ -47,6 +48,17 @@ class MessageBubble extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _openDocument(BuildContext context, String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح المستند حالياً')),
+      );
+    }
   }
 
   void _showMessageActions(BuildContext context) {
@@ -114,6 +126,63 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  Widget _buildDocumentCard(BuildContext context, String url) {
+    return InkWell(
+      onTap: () => _openDocument(context, url),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        width: 225,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.black26,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: _gold.withOpacity(0.45), width: 0.9),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: _gold.withOpacity(0.18),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.insert_drive_file_rounded,
+                color: _gold,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    message.message.isNotEmpty ? message.message : 'مستند مرفق',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'اضغط لفتح المستند',
+                    style: TextStyle(color: Colors.white60, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.open_in_new_rounded, color: _gold, size: 17),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final timeText = _formatTime(message.timestamp);
@@ -121,6 +190,9 @@ class MessageBubble extends StatelessWidget {
         !message.isDeleted && (message.replyToText?.trim().isNotEmpty ?? false);
     final isImage = !message.isDeleted &&
         message.type == 'image' &&
+        (message.mediaUrl?.trim().isNotEmpty ?? false);
+    final isFile = !message.isDeleted &&
+        message.type == 'file' &&
         (message.mediaUrl?.trim().isNotEmpty ?? false);
 
     return Dismissible(
@@ -247,6 +319,8 @@ class MessageBubble extends StatelessWidget {
                       ),
                     ),
                   )
+                else if (isFile)
+                  _buildDocumentCard(context, message.mediaUrl!)
                 else
                   Text(
                     message.isDeleted
