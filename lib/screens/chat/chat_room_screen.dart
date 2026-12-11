@@ -9,9 +9,12 @@ import '../../services/chat_service.dart';
 import '../../services/voice_recorder_service.dart';
 import '../../widgets/chat/chat_attachment_sheet.dart';
 import '../../widgets/chat/chat_input_bar.dart';
+import '../../widgets/chat/chat_media_sheets.dart';
+import '../../widgets/chat/chat_messages_list.dart';
 import '../../widgets/chat/chat_room_app_bar.dart';
+import '../../widgets/chat/chat_room_bars.dart';
 import '../../widgets/chat/chat_room_dialogs.dart';
-import '../../widgets/chat/message_bubble.dart';
+import 'chat_room_actions.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   final String receiverEmail;
@@ -33,6 +36,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final ChatService _chatService = ChatService();
   final VoiceRecorderService _voiceService = VoiceRecorderService();
   late final ChatMediaActions _mediaActions;
+  late final ChatRoomActions _roomActions;
 
   bool _isSending = false;
   bool _isMarkingRead = false;
@@ -43,11 +47,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   String _searchQuery = '';
   Timer? _typingTimer;
   MessageModel? _replyingTo;
+  List<MessageModel> _latestMessages = const [];
+  final Set<String> _selectedIds = <String>{};
 
   @override
   void initState() {
     super.initState();
     _mediaActions = ChatMediaActions(chatService: _chatService);
+    _roomActions = ChatRoomActions(
+      chatService: _chatService,
+      receiverId: widget.receiverId,
+      onNotice: _showNotice,
+    );
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null) {
       _chatService.setUserPresence(userId: uid, isOnline: true);
@@ -78,7 +89,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
     final hasText = _msgController.text.trim().isNotEmpty;
-
     if (hasText && !_isTypingLocal) {
       _isTypingLocal = true;
       _chatService.setTypingStatus(
@@ -134,10 +144,20 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (mounted) setState(() => _replyingTo = null);
   }
 
+  void _toggleSelect(String messageId) {
+    if (!mounted) return;
+    setState(() {
+      if (!_selectedIds.remove(messageId)) _selectedIds.add(messageId);
+    });
+  }
+
+  void _clearSelection() {
+    if (mounted) setState(() => _selectedIds.clear());
+  }
+
   Future<void> _sendMessage(User currentUser) async {
     final msg = _msgController.text.trim();
     if (msg.isEmpty || _isSending) return;
-
     final reply = _replyingTo;
     setState(() {
       _isSending = true;
@@ -146,7 +166,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _msgController.clear();
     _isTypingLocal = false;
     _typingTimer?.cancel();
-
     try {
       await _chatService.sendTextMessage(
         senderId: currentUser.uid,
@@ -167,59 +186,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  Future<void> _handleEditMessage(User currentUser, MessageModel message) async {
-    final updatedText = await showEditMessageDialog(
-      context: context,
-      initialText: message.message,
-    );
-    if (updatedText == null ||
-        updatedText.isEmpty ||
-        updatedText == message.message.trim()) {
-      return;
-    }
-    try {
-      await _chatService.editMessage(
-        currentUserId: currentUser.uid,
-        receiverId: widget.receiverId,
-        messageId: message.id,
-        newMessage: updatedText,
-      );
-    } catch (_) {
-      _showNotice('تعذر تعديل الرسالة حالياً');
-    }
-  }
-
-  Future<void> _handleDeleteForMe(User currentUser, MessageModel message) async {
-    try {
-      await _chatService.deleteMessageForMe(
-        currentUserId: currentUser.uid,
-        receiverId: widget.receiverId,
-        messageId: message.id,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('تم حذف الرسالة لديك فقط'),
-          action: SnackBarAction(
-            label: 'تراجع',
-            textColor: SalalahTheme.gold,
-            onPressed: () => _chatService.undoDeleteMessageForMe(
-              currentUserId: currentUser.uid,
-              receiverId: widget.receiverId,
-              messageId: message.id,
-            ),
-          ),
-        ),
-      );
-    } catch (_) {
-      _showNotice('تعذر حذف الرسالة حالياً');
-    }
-  }
-
   Future<void> _startVoiceRecording() async {
-    final started = await _voiceService.start();
-    if (!started) {
+    if (!await _voiceService.start()) {
       _showNotice('يرجى السماح بصلاحية الميكروفون لتسجيل رسالة صوتية');
     }
   }
@@ -236,122 +204,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       onClearReply: _clearReply,
       onSendingChanged: _setSending,
       onNotice: _showNotice,
-    );
-  }
-
-  void _openGalleryOptions(User currentUser) {
-    showChatSubOptionsSheet(
-      context: context,
-      items: [
-        ListTile(
-          leading:
-              const Icon(Icons.photo_rounded, color: SalalahTheme.waGreenBright),
-          title: const Text('صورة', style: TextStyle(color: Colors.white)),
-          onTap: () {
-            Navigator.pop(context);
-            _mediaActions.pickAndSendImage(
-              context: context,
-              currentUser: currentUser,
-              receiverId: widget.receiverId,
-              receiverEmail: widget.receiverEmail,
-              source: ImageSource.gallery,
-              replyingTo: _replyingTo,
-              onClearReply: _clearReply,
-              onSendingChanged: _setSending,
-              onNotice: _showNotice,
-            );
-          },
-        ),
-        ListTile(
-          leading:
-              const Icon(Icons.collections_rounded, color: SalalahTheme.gold),
-          title: const Text('ألبوم صور', style: TextStyle(color: Colors.white)),
-          onTap: () {
-            Navigator.pop(context);
-            _mediaActions.pickAndSendAlbum(
-              context: context,
-              currentUser: currentUser,
-              receiverId: widget.receiverId,
-              receiverEmail: widget.receiverEmail,
-              replyingTo: _replyingTo,
-              onClearReply: _clearReply,
-              onSendingChanged: _setSending,
-              onNotice: _showNotice,
-            );
-          },
-        ),
-        ListTile(
-          leading: const Icon(
-            Icons.video_library_rounded,
-            color: SalalahTheme.waGreenBright,
-          ),
-          title: const Text('فيديو', style: TextStyle(color: Colors.white)),
-          onTap: () {
-            Navigator.pop(context);
-            _mediaActions.pickAndSendVideo(
-              context: context,
-              currentUser: currentUser,
-              receiverId: widget.receiverId,
-              receiverEmail: widget.receiverEmail,
-              replyingTo: _replyingTo,
-              onClearReply: _clearReply,
-              onSendingChanged: _setSending,
-              onNotice: _showNotice,
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  void _openDocumentOptions(User currentUser) {
-    showChatSubOptionsSheet(
-      context: context,
-      items: [
-        ListTile(
-          leading: const Icon(
-            Icons.insert_drive_file_rounded,
-            color: SalalahTheme.waGreenBright,
-          ),
-          title:
-              const Text('اختيار مستند', style: TextStyle(color: Colors.white)),
-          onTap: () {
-            Navigator.pop(context);
-            _mediaActions.pickAndSendFile(
-              currentUser: currentUser,
-              receiverId: widget.receiverId,
-              receiverEmail: widget.receiverEmail,
-              replyingTo: _replyingTo,
-              onClearReply: _clearReply,
-              onSendingChanged: _setSending,
-              onNotice: _showNotice,
-            );
-          },
-        ),
-        ListTile(
-          leading: const Icon(
-            Icons.document_scanner_rounded,
-            color: SalalahTheme.gold,
-          ),
-          title: const Text(
-            'مسح مستند ضوئياً (PDF)',
-            style: TextStyle(color: Colors.white),
-          ),
-          onTap: () {
-            Navigator.pop(context);
-            _mediaActions.scanAndSendPdf(
-              context: context,
-              currentUser: currentUser,
-              receiverId: widget.receiverId,
-              receiverEmail: widget.receiverEmail,
-              replyingTo: _replyingTo,
-              onClearReply: _clearReply,
-              onSendingChanged: _setSending,
-              onNotice: _showNotice,
-            );
-          },
-        ),
-      ],
     );
   }
 
@@ -381,8 +233,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       if (mounted) setState(() => _isBlocked = next);
       _showNotice(next ? 'تم الحظر' : 'تم إلغاء الحظر');
     } else if (action == 'clear') {
-      final confirmed = await showClearChatConfirmDialog(context);
-      if (confirmed) {
+      if (await showClearChatConfirmDialog(context)) {
         await _chatService.clearChat(
           currentUserId: currentUser.uid,
           receiverId: widget.receiverId,
@@ -409,6 +260,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         ),
       );
     }
+
+    final selectedMessages =
+        _latestMessages.where((m) => _selectedIds.contains(m.id)).toList();
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -437,89 +291,48 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         ),
         body: Column(
           children: [
-            Expanded(
-              child: StreamBuilder<List<MessageModel>>(
-                stream: _chatService.messagesStream(
-                  currentUserId: currentUser.uid,
-                  receiverId: widget.receiverId,
-                ),
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return const Center(
-                      child: Text(
-                        'تعذر تحميل الرسائل حالياً',
-                        style: TextStyle(color: Colors.white54),
-                      ),
-                    );
-                  }
-                  if (snapshot.connectionState == ConnectionState.waiting &&
-                      !snapshot.hasData) {
-                    return const Center(
-                      child: CircularProgressIndicator(
-                        color: SalalahTheme.waGreenBright,
-                      ),
-                    );
-                  }
-
-                  final all = snapshot.data ?? const <MessageModel>[];
-                  if (all.any(
-                    (m) => m.receiverId == currentUser.uid && !m.isRead,
+            if (_selectedIds.isNotEmpty)
+              SelectionActionBar(
+                selectedCount: selectedMessages.length,
+                onClose: _clearSelection,
+                onForward: () async {
+                  if (await _roomActions.forwardMessages(
+                    context: context,
+                    currentUser: currentUser,
+                    messages: selectedMessages,
                   )) {
-                    WidgetsBinding.instance.addPostFrameCallback(
-                      (_) => _markReadSafely(currentUser.uid),
-                    );
+                    _clearSelection();
                   }
-
-                  final messages = _searchQuery.isEmpty
-                      ? all
-                      : all
-                          .where(
-                            (m) =>
-                                m.message.toLowerCase().contains(_searchQuery),
-                          )
-                          .toList();
-
-                  if (messages.isEmpty) {
-                    return Center(
-                      child: Text(
-                        _searchQuery.isEmpty
-                            ? 'ابدأ المحادثة الآمنة الآن'
-                            : 'لا توجد رسائل مطابقة للبحث',
-                        style: const TextStyle(color: Colors.white54),
-                      ),
-                    );
-                  }
-
-                  return ListView.builder(
-                    reverse: true,
-                    padding: const EdgeInsets.all(10),
-                    itemCount: messages.length,
-                    itemBuilder: (context, index) {
-                      final message = messages[index];
-                      return MessageBubble(
-                        message: message,
-                        isMe: message.senderId == currentUser.uid,
-                        currentUserId: currentUser.uid,
-                        onReply: () => setState(() => _replyingTo = message),
-                        onEdit: () => _handleEditMessage(currentUser, message),
-                        onReact: (emoji) => _chatService.toggleReaction(
-                          currentUserId: currentUser.uid,
-                          receiverId: widget.receiverId,
-                          messageId: message.id,
-                          emoji: emoji,
-                          currentReaction: message.reactions[currentUser.uid],
-                        ),
-                        onDeleteForMe: () =>
-                            _handleDeleteForMe(currentUser, message),
-                        onDelete: () => _chatService.deleteMessageForEveryone(
-                          currentUserId: currentUser.uid,
-                          receiverId: widget.receiverId,
-                          messageId: message.id,
-                        ),
-                      );
-                    },
-                  );
                 },
+                onStar: () async {
+                  if (await _roomActions.starBatch(
+                    currentUser: currentUser,
+                    messageIds: _selectedIds.toList(),
+                  )) {
+                    _clearSelection();
+                  }
+                },
+                onDelete: () async {
+                  if (await _roomActions.deleteForMeBatch(
+                    currentUser: currentUser,
+                    messageIds: _selectedIds.toList(),
+                  )) {
+                    _clearSelection();
+                  }
+                },
+              ),
+            Expanded(
+              child: ChatMessagesList(
+                currentUser: currentUser,
+                receiverId: widget.receiverId,
+                chatService: _chatService,
+                roomActions: _roomActions,
+                searchQuery: _searchQuery,
+                selectedIds: _selectedIds,
+                onMessagesLoaded: (list) => _latestMessages = list,
+                onMarkRead: () => _markReadSafely(currentUser.uid),
+                onToggleSelect: _toggleSelect,
+                onReply: (m) => setState(() => _replyingTo = m),
               ),
             ),
             ChatReplyBanner(
@@ -540,7 +353,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   onSend: () => _sendMessage(currentUser),
                   onAttachTap: () => showChatAttachmentMenu(
                     context: context,
-                    onGalleryTap: () => _openGalleryOptions(currentUser),
+                    onGalleryTap: () => showChatGalleryOptionsSheet(
+                      context: context,
+                      mediaActions: _mediaActions,
+                      currentUser: currentUser,
+                      receiverId: widget.receiverId,
+                      receiverEmail: widget.receiverEmail,
+                      replyingTo: _replyingTo,
+                      onClearReply: _clearReply,
+                      onSendingChanged: _setSending,
+                      onNotice: _showNotice,
+                    ),
                     onCameraTap: () => _mediaActions.pickAndSendImage(
                       context: context,
                       currentUser: currentUser,
@@ -552,7 +375,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       onSendingChanged: _setSending,
                       onNotice: _showNotice,
                     ),
-                    onDocumentTap: () => _openDocumentOptions(currentUser),
+                    onDocumentTap: () => showChatDocumentOptionsSheet(
+                      context: context,
+                      mediaActions: _mediaActions,
+                      currentUser: currentUser,
+                      receiverId: widget.receiverId,
+                      receiverEmail: widget.receiverEmail,
+                      replyingTo: _replyingTo,
+                      onClearReply: _clearReply,
+                      onSendingChanged: _setSending,
+                      onNotice: _showNotice,
+                    ),
                     onAudioTap: () => _mediaActions.pickAndSendAudio(
                       currentUser: currentUser,
                       receiverId: widget.receiverId,
