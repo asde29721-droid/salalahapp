@@ -4,12 +4,13 @@ import 'package:salalahapp/models/accounting_models.dart';
 import 'package:salalahapp/screens/accounting/accounting_home_screen.dart';
 import 'package:salalahapp/screens/chat/salalah_chat_screen.dart';
 import 'package:salalahapp/services/accounting_service.dart';
+import 'package:salalahapp/services/auth_service.dart';
 import 'package:salalahapp/services/firestore_accounting_service.dart';
 import 'package:salalahapp/widgets/portal/luxury_portal_card.dart';
 
 export 'salalah_auth_screen.dart';
 
-class SalalahPortalScreen extends StatelessWidget {
+class SalalahPortalScreen extends StatefulWidget {
   final User user;
   final List<AccountNode> defaultAccounts;
   final Map<AppCurrency, double> defaultRatesToYer;
@@ -21,43 +22,59 @@ class SalalahPortalScreen extends StatelessWidget {
     required this.defaultRatesToYer,
   });
 
+  @override
+  State<SalalahPortalScreen> createState() => _SalalahPortalScreenState();
+}
+
+class _SalalahPortalScreenState extends State<SalalahPortalScreen> {
   static const Color _bgDark = Color(0xFF0A0A0C);
   static const Color _gold = Color(0xFFD4AF37);
   static const Color _goldLight = Color(0xFFEBD07A);
   static const Color _waGreen = Color(0xFF25D366);
 
+  final AuthService _authService = AuthService.instance;
+  final AccountingService _accountingService = AccountingService();
+  late final FirestoreAccountingService _firestoreService =
+      FirestoreAccountingService(engine: _accountingService);
+
+  bool _isOpeningAccounting = false;
+
   String get _displayName {
-    final name = (user.displayName ?? '').trim();
+    final name = (widget.user.displayName ?? '').trim();
     if (name.isNotEmpty) return name;
-    final email = (user.email ?? '').trim();
+    final email = (widget.user.email ?? '').trim();
     if (email.contains('@')) return email.split('@').first;
     return 'أبو سالم';
   }
 
-  void _openAccounting(BuildContext context) {
-    final accountingService = AccountingService();
-    final firestoreService = FirestoreAccountingService(
-      engine: accountingService,
-    );
+  Future<void> _openAccounting() async {
+    if (_isOpeningAccounting) return;
+    setState(() => _isOpeningAccounting = true);
+    try {
+      final profile = await _authService.fetchAccessProfile(widget.user);
+      if (!mounted) return;
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AccountingHomeScreen(
-          companyId: 'salalah-hub-main',
-          companyName: 'صلالة للمحاسبة',
-          accountingService: accountingService,
-          firestoreService: firestoreService,
-          initialAccounts: defaultAccounts,
-          initialExchangeRatesToYer: defaultRatesToYer,
-          currentRole: UserRole.owner,
-          actorName: _displayName,
-          actorId: user.uid,
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AccountingHomeScreen(
+            companyId: profile.companyId,
+            companyName: profile.companyName,
+            accountingService: _accountingService,
+            firestoreService: _firestoreService,
+            initialAccounts: widget.defaultAccounts,
+            initialExchangeRatesToYer: widget.defaultRatesToYer,
+            currentRole: profile.role,
+            actorName: profile.displayName,
+            actorId: profile.uid,
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      if (mounted) setState(() => _isOpeningAccounting = false);
+    }
   }
 
-  void _openChat(BuildContext context) {
+  void _openChat() {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => const SalalahChatScreen(),
@@ -196,7 +213,7 @@ class SalalahPortalScreen extends StatelessWidget {
                         ],
                       ),
                       InkWell(
-                        onTap: () => FirebaseAuth.instance.signOut(),
+                        onTap: _authService.signOut,
                         borderRadius: BorderRadius.circular(12),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -279,7 +296,7 @@ class SalalahPortalScreen extends StatelessWidget {
                               'إرفاق وسائط',
                             ],
                             badgeCount: '1',
-                            onTap: () => _openChat(context),
+                            onTap: _openChat,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -298,7 +315,7 @@ class SalalahPortalScreen extends StatelessWidget {
                               'تقارير فورية',
                               'أمان مالي',
                             ],
-                            onTap: () => _openAccounting(context),
+                            onTap: _openAccounting,
                           ),
                         ),
                       ],
