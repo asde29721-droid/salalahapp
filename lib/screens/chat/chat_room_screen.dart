@@ -1,17 +1,14 @@
 import 'dart:async';
-import 'dart:io';
-import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../models/message_model.dart';
+import '../../services/chat_media_actions.dart';
 import '../../services/chat_service.dart';
-import '../../services/supabase_storage_service.dart';
 import '../../services/voice_recorder_service.dart';
 import '../../widgets/chat/chat_attachment_sheet.dart';
 import '../../widgets/chat/chat_input_bar.dart';
 import '../../widgets/chat/chat_room_app_bar.dart';
-import '../../widgets/chat/media_preview_screen.dart';
 import '../../widgets/chat/message_bubble.dart';
 
 class ChatRoomScreen extends StatefulWidget {
@@ -37,7 +34,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ChatService _chatService = ChatService();
   final VoiceRecorderService _voiceService = VoiceRecorderService();
-  final ImagePicker _picker = ImagePicker();
+  late final ChatMediaActions _mediaActions;
 
   bool _isSending = false;
   bool _isMarkingRead = false;
@@ -52,6 +49,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   @override
   void initState() {
     super.initState();
+    _mediaActions = ChatMediaActions(chatService: _chatService);
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null) {
       _chatService.setUserPresence(userId: uid, isOnline: true);
@@ -130,14 +128,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  String _formatMediaLabel({
-    required String basePlaceholder,
-    required MediaPreviewResult preview,
-  }) {
-    if (preview.caption.isNotEmpty) {
-      return preview.isHd ? '[HD] ${preview.caption}' : preview.caption;
-    }
-    return preview.isHd ? '$basePlaceholder (HD)' : basePlaceholder;
+  void _setSending(bool value) {
+    if (mounted) setState(() => _isSending = value);
+  }
+
+  void _clearReply() {
+    if (mounted) setState(() => _replyingTo = null);
   }
 
   Future<void> _sendMessage(User currentUser) async {
@@ -169,179 +165,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     } catch (_) {
       _showNotice('تعذر إرسال الرسالة، أعد المحاولة');
     } finally {
-      if (mounted) setState(() => _isSending = false);
+      _setSending(false);
     }
-  }
-
-  Future<void> _uploadAndSendMedia({
-    required User currentUser,
-    required File file,
-    required String folder,
-    required String type,
-    required String label,
-    required String errorText,
-  }) async {
-    if (_isSending) return;
-    final reply = _replyingTo;
-    setState(() {
-      _isSending = true;
-      _replyingTo = null;
-    });
-    try {
-      final url = await SupabaseStorageService.uploadMediaFile(
-        file: file,
-        folder: folder,
-      );
-      await _chatService.sendTextMessage(
-        senderId: currentUser.uid,
-        senderEmail: currentUser.email ?? '',
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        message: label,
-        type: type,
-        mediaUrl: url,
-        replyToId: reply?.id,
-        replyToText: reply?.message,
-        replyToSender: reply == null
-            ? null
-            : (reply.senderId == currentUser.uid ? 'أنت' : widget.receiverEmail),
-      );
-    } on StorageValidationException catch (e) {
-      _showNotice(e.message);
-    } catch (_) {
-      _showNotice(errorText);
-    } finally {
-      if (mounted) setState(() => _isSending = false);
-    }
-  }
-
-  Future<void> _pickAndSendImage(User currentUser, ImageSource source) async {
-    final picked = await _picker.pickImage(source: source, imageQuality: 92);
-    if (picked == null || !mounted) return;
-
-    final file = File(picked.path);
-    final preview = await Navigator.push<MediaPreviewResult>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MediaPreviewScreen(
-          file: file,
-          isVideo: false,
-          receiverEmail: widget.receiverEmail,
-        ),
-      ),
-    );
-    if (preview == null || !mounted) return;
-
-    await _uploadAndSendMedia(
-      currentUser: currentUser,
-      file: file,
-      folder: 'images',
-      type: 'image',
-      label: _formatMediaLabel(basePlaceholder: '📷 صورة', preview: preview),
-      errorText: 'تعذر رفع الصورة، تحقق من الاتصال',
-    );
-  }
-
-  Future<void> _pickAndSendVideo(User currentUser) async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      backgroundColor: _surfaceDark,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(
-                  Icons.video_library_rounded,
-                  color: _waGreenBright,
-                ),
-                title: const Text(
-                  'فيديو من المعرض',
-                  style: TextStyle(color: Colors.white),
-                ),
-                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.videocam_rounded,
-                  color: _waGreenBright,
-                ),
-                title: const Text(
-                  'تصوير فيديو بالكاميرا',
-                  style: TextStyle(color: Colors.white),
-                ),
-                onTap: () => Navigator.pop(ctx, ImageSource.camera),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (source == null || !mounted) return;
-
-    final picked = await _picker.pickVideo(
-      source: source,
-      maxDuration: const Duration(minutes: 5),
-    );
-    if (picked == null || !mounted) return;
-
-    final file = File(picked.path);
-    final preview = await Navigator.push<MediaPreviewResult>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MediaPreviewScreen(
-          file: file,
-          isVideo: true,
-          receiverEmail: widget.receiverEmail,
-        ),
-      ),
-    );
-    if (preview == null || !mounted) return;
-
-    await _uploadAndSendMedia(
-      currentUser: currentUser,
-      file: file,
-      folder: 'video',
-      type: 'video',
-      label: _formatMediaLabel(basePlaceholder: '🎥 فيديو', preview: preview),
-      errorText: 'تعذر رفع الفيديو، تحقق من الاتصال',
-    );
-  }
-
-  Future<void> _pickAndSendFile(User currentUser) async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
-    );
-    final path = result?.files.single.path;
-    if (path == null) return;
-    await _uploadAndSendMedia(
-      currentUser: currentUser,
-      file: File(path),
-      folder: 'documents',
-      type: 'file',
-      label: result!.files.single.name,
-      errorText: 'تعذر رفع المستند، تحقق من الاتصال',
-    );
-  }
-
-  Future<void> _pickAndSendAudioFile(User currentUser) async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.audio);
-    final path = result?.files.single.path;
-    if (path == null) return;
-    await _uploadAndSendMedia(
-      currentUser: currentUser,
-      file: File(path),
-      folder: 'audio',
-      type: 'audio',
-      label: result!.files.single.name,
-      errorText: 'تعذر رفع المقطع الصوتي، تحقق من الاتصال',
-    );
   }
 
   Future<void> _startVoiceRecording() async {
@@ -354,13 +179,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   Future<void> _sendVoiceRecording(User currentUser) async {
     final result = await _voiceService.stop();
     if (result == null) return;
-    await _uploadAndSendMedia(
+    await _mediaActions.sendVoiceRecording(
       currentUser: currentUser,
-      file: result.file,
-      folder: 'audio',
-      type: 'audio',
-      label: '🎤 رسالة صوتية (${result.durationLabel})',
-      errorText: 'تعذر إرسال الرسالة الصوتية، تحقق من الاتصال',
+      receiverId: widget.receiverId,
+      receiverEmail: widget.receiverEmail,
+      result: result,
+      replyingTo: _replyingTo,
+      onClearReply: _clearReply,
+      onSendingChanged: _setSending,
+      onNotice: _showNotice,
     );
   }
 
@@ -428,6 +255,91 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _showNotice('تم مسح محتوى الدردشة');
       }
     }
+  }
+
+  void _openAttachments(User currentUser) {
+    showChatAttachmentMenu(
+      context: context,
+      onGalleryTap: () => _mediaActions.pickAndSendImage(
+        context: context,
+        currentUser: currentUser,
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        source: ImageSource.gallery,
+        replyingTo: _replyingTo,
+        onClearReply: _clearReply,
+        onSendingChanged: _setSending,
+        onNotice: _showNotice,
+      ),
+      onAlbumTap: () => _mediaActions.pickAndSendAlbum(
+        context: context,
+        currentUser: currentUser,
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        replyingTo: _replyingTo,
+        onClearReply: _clearReply,
+        onSendingChanged: _setSending,
+        onNotice: _showNotice,
+      ),
+      onCameraTap: () => _mediaActions.pickAndSendImage(
+        context: context,
+        currentUser: currentUser,
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        source: ImageSource.camera,
+        replyingTo: _replyingTo,
+        onClearReply: _clearReply,
+        onSendingChanged: _setSending,
+        onNotice: _showNotice,
+      ),
+      onVideoTap: () => _mediaActions.pickAndSendVideo(
+        context: context,
+        currentUser: currentUser,
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        replyingTo: _replyingTo,
+        onClearReply: _clearReply,
+        onSendingChanged: _setSending,
+        onNotice: _showNotice,
+      ),
+      onVideoNoteTap: () => _mediaActions.recordAndSendVideoNote(
+        currentUser: currentUser,
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        replyingTo: _replyingTo,
+        onClearReply: _clearReply,
+        onSendingChanged: _setSending,
+        onNotice: _showNotice,
+      ),
+      onScanDocumentTap: () => _mediaActions.scanAndSendPdf(
+        context: context,
+        currentUser: currentUser,
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        replyingTo: _replyingTo,
+        onClearReply: _clearReply,
+        onSendingChanged: _setSending,
+        onNotice: _showNotice,
+      ),
+      onDocumentTap: () => _mediaActions.pickAndSendFile(
+        currentUser: currentUser,
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        replyingTo: _replyingTo,
+        onClearReply: _clearReply,
+        onSendingChanged: _setSending,
+        onNotice: _showNotice,
+      ),
+      onAudioTap: () => _mediaActions.pickAndSendAudio(
+        currentUser: currentUser,
+        receiverId: widget.receiverId,
+        receiverEmail: widget.receiverEmail,
+        replyingTo: _replyingTo,
+        onClearReply: _clearReply,
+        onSendingChanged: _setSending,
+        onNotice: _showNotice,
+      ),
+    );
   }
 
   @override
@@ -550,7 +462,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               replyingTo: _replyingTo,
               currentUid: currentUser.uid,
               receiverEmail: widget.receiverEmail,
-              onCancel: () => setState(() => _replyingTo = null),
+              onCancel: _clearReply,
             ),
             ValueListenableBuilder<VoiceRecorderState>(
               valueListenable: _voiceService.state,
@@ -562,18 +474,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   isRecordingPaused: recState.isPaused,
                   recordingDuration: recState.duration,
                   onSend: () => _sendMessage(currentUser),
-                  onAttachTap: () => showChatAttachmentMenu(
+                  onAttachTap: () => _openAttachments(currentUser),
+                  onCameraTap: () => _mediaActions.pickAndSendImage(
                     context: context,
-                    onGalleryTap: () =>
-                        _pickAndSendImage(currentUser, ImageSource.gallery),
-                    onCameraTap: () =>
-                        _pickAndSendImage(currentUser, ImageSource.camera),
-                    onVideoTap: () => _pickAndSendVideo(currentUser),
-                    onDocumentTap: () => _pickAndSendFile(currentUser),
-                    onAudioTap: () => _pickAndSendAudioFile(currentUser),
+                    currentUser: currentUser,
+                    receiverId: widget.receiverId,
+                    receiverEmail: widget.receiverEmail,
+                    source: ImageSource.camera,
+                    replyingTo: _replyingTo,
+                    onClearReply: _clearReply,
+                    onSendingChanged: _setSending,
+                    onNotice: _showNotice,
                   ),
-                  onCameraTap: () =>
-                      _pickAndSendImage(currentUser, ImageSource.camera),
                   onMicTap: _startVoiceRecording,
                   onCancelRecording: _voiceService.cancel,
                   onTogglePauseRecording: _voiceService.togglePause,
