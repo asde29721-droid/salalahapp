@@ -1,0 +1,213 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import '../../core/theme/salalah_theme.dart';
+import '../../screens/chat/chat_room_screen.dart';
+
+class ChatsTabView extends StatelessWidget {
+  static const List<String> _filters = [
+    'الكل',
+    'غير مقروءة',
+    'المفضلة',
+    'المجموعات',
+  ];
+
+  final String activeUserId;
+  final TextEditingController searchController;
+  final int selectedFilter;
+  final ValueChanged<int> onFilterChanged;
+  final VoidCallback onSearchChanged;
+
+  const ChatsTabView({
+    super.key,
+    required this.activeUserId,
+    required this.searchController,
+    required this.selectedFilter,
+    required this.onFilterChanged,
+    required this.onSearchChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final q = searchController.text.trim().toLowerCase();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+          child: Column(
+            children: [
+              TextField(
+                controller: searchController,
+                onChanged: (_) => onSearchChanged(),
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  hintText: 'بحث...',
+                  hintStyle: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 14,
+                  ),
+                  prefixIcon: const Icon(Icons.search, color: Colors.white54),
+                  filled: true,
+                  fillColor: SalalahTheme.surfaceDark,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 32,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _filters.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, i) {
+                    final active = selectedFilter == i;
+                    return InkWell(
+                      onTap: () => onFilterChanged(i),
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: active
+                              ? SalalahTheme.waGreenBright.withOpacity(0.22)
+                              : SalalahTheme.surfaceDark,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: active
+                                ? SalalahTheme.waGreenBright
+                                : Colors.white12,
+                          ),
+                        ),
+                        child: Text(
+                          _filters[i],
+                          style: TextStyle(
+                            color: active
+                                ? SalalahTheme.waGreenBright
+                                : Colors.white70,
+                            fontSize: 12.5,
+                            fontWeight:
+                                active ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance.collection('users').snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData) {
+                return const Center(
+                  child: CircularProgressIndicator(
+                    color: SalalahTheme.waGreenBright,
+                  ),
+                );
+              }
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text(
+                    'تعذر تحميل الدردشات حالياً',
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                );
+              }
+
+              final docs = snapshot.data?.docs ?? const [];
+              final users = docs.where((doc) {
+                if (doc.id == activeUserId) return false;
+                final data = doc.data() as Map<String, dynamic>?;
+                final name = (data?['name'] as String?)?.toLowerCase() ?? '';
+                final email = (data?['email'] as String?)?.toLowerCase() ?? '';
+                return q.isEmpty || name.contains(q) || email.contains(q);
+              }).toList();
+
+              if (users.isEmpty) {
+                return const Center(
+                  child: Text(
+                    'لا توجد دردشات مطابقة حالياً',
+                    style: TextStyle(color: Colors.white54),
+                  ),
+                );
+              }
+
+              return ListView.separated(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                itemCount: users.length,
+                separatorBuilder: (_, __) => const Divider(
+                  color: Colors.white10,
+                  height: 1,
+                  indent: 72,
+                ),
+                itemBuilder: (context, index) {
+                  final userDoc = users[index];
+                  final data = userDoc.data() as Map<String, dynamic>?;
+                  final name = (data?['name'] as String?)?.trim() ?? '';
+                  final email = (data?['email'] as String?)?.trim() ?? '';
+                  final title = name.isNotEmpty
+                      ? name
+                      : (email.isNotEmpty ? email : 'مستخدم صلالة');
+                  final initial = title.isNotEmpty ? title[0].toUpperCase() : '?';
+
+                  return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                    leading: CircleAvatar(
+                      radius: 24,
+                      backgroundColor: const Color(0xFF075E54),
+                      child: Text(
+                        initial,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        fontSize: 15.5,
+                      ),
+                    ),
+                    subtitle: Text(
+                      email.isNotEmpty ? email : 'اضغط لبدء الدردشة',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 13,
+                      ),
+                    ),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChatRoomScreen(
+                          receiverId: userDoc.id,
+                          receiverEmail: title,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
