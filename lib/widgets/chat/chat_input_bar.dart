@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/salalah_theme.dart';
 import '../../services/voice_recorder_service.dart';
 
-class ChatInputBar extends StatelessWidget {
+class ChatInputBar extends StatefulWidget {
   final TextEditingController controller;
   final bool isSending;
   final VoidCallback onSend;
   final VoidCallback onAttachTap;
   final VoidCallback onCameraTap;
   final VoidCallback onMicTap;
+  final VoidCallback? onVideoNoteTap;
   final bool isRecording;
   final bool isRecordingPaused;
   final Duration recordingDuration;
@@ -23,6 +25,7 @@ class ChatInputBar extends StatelessWidget {
     required this.onAttachTap,
     required this.onCameraTap,
     required this.onMicTap,
+    this.onVideoNoteTap,
     this.isRecording = false,
     this.isRecordingPaused = false,
     this.recordingDuration = Duration.zero,
@@ -31,12 +34,31 @@ class ChatInputBar extends StatelessWidget {
     this.onSendRecording,
   });
 
-  static const Color _surfaceDark = Color(0xFF1F2C34);
-  static const Color _waGreenBright = Color(0xFF25D366);
-  static const Color _waGreenDeep = Color(0xFF075E54);
+  @override
+  State<ChatInputBar> createState() => _ChatInputBarState();
+}
+
+class _ChatInputBarState extends State<ChatInputBar> {
+  bool _isVideoNoteMode = false;
+
+  void _toggleMediaMode() {
+    if (widget.onVideoNoteTap == null) return;
+    setState(() => _isVideoNoteMode = !_isVideoNoteMode);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 1),
+        content: Text(
+          _isVideoNoteMode
+              ? 'وضع الرسالة المرئية (اضغط للتسجيل، اضغط مطولاً للعودة للصوت)'
+              : 'وضع الرسالة الصوتية (اضغط مطولاً للتبديل إلى رسالة مرئية)',
+        ),
+      ),
+    );
+  }
 
   Widget _buildRecordingBar() {
-    final durationText = VoiceRecorderService.formatDuration(recordingDuration);
+    final durationText =
+        VoiceRecorderService.formatDuration(widget.recordingDuration);
 
     return SafeArea(
       top: false,
@@ -49,10 +71,10 @@ class ChatInputBar extends StatelessWidget {
                 height: 48,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  color: _surfaceDark,
+                  color: SalalahTheme.surfaceElevated,
                   borderRadius: BorderRadius.circular(26),
                   border: Border.all(
-                    color: _waGreenBright.withOpacity(0.45),
+                    color: SalalahTheme.waGreenBright.withOpacity(0.45),
                   ),
                 ),
                 child: Row(
@@ -63,12 +85,13 @@ class ChatInputBar extends StatelessWidget {
                         color: Colors.redAccent,
                       ),
                       tooltip: 'حذف التسجيل',
-                      onPressed: isSending ? null : onCancelRecording,
+                      onPressed:
+                          widget.isSending ? null : widget.onCancelRecording,
                     ),
                     const SizedBox(width: 4),
                     Icon(
                       Icons.fiber_manual_record_rounded,
-                      color: isRecordingPaused
+                      color: widget.isRecordingPaused
                           ? Colors.amber
                           : Colors.redAccent,
                       size: 13,
@@ -84,7 +107,9 @@ class ChatInputBar extends StatelessWidget {
                     ),
                     const Spacer(),
                     Text(
-                      isRecordingPaused ? 'متوقف مؤقتاً' : 'جارٍ التسجيل...',
+                      widget.isRecordingPaused
+                          ? 'متوقف مؤقتاً'
+                          : 'جارٍ التسجيل...',
                       style: const TextStyle(
                         color: Colors.white60,
                         fontSize: 12,
@@ -93,13 +118,16 @@ class ChatInputBar extends StatelessWidget {
                     const SizedBox(width: 6),
                     IconButton(
                       icon: Icon(
-                        isRecordingPaused
+                        widget.isRecordingPaused
                             ? Icons.mic_rounded
                             : Icons.pause_rounded,
-                        color: _waGreenBright,
+                        color: SalalahTheme.waGreenBright,
                       ),
-                      tooltip: isRecordingPaused ? 'استئناف' : 'إيقاف مؤقت',
-                      onPressed: isSending ? null : onTogglePauseRecording,
+                      tooltip:
+                          widget.isRecordingPaused ? 'استئناف' : 'إيقاف مؤقت',
+                      onPressed: widget.isSending
+                          ? null
+                          : widget.onTogglePauseRecording,
                     ),
                   ],
                 ),
@@ -107,27 +135,13 @@ class ChatInputBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             InkWell(
-              onTap: isSending ? null : onSendRecording,
+              onTap: widget.isSending ? null : widget.onSendRecording,
               borderRadius: BorderRadius.circular(26),
               child: Container(
                 width: 48,
                 height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: [_waGreenBright, _waGreenDeep],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _waGreenBright.withOpacity(0.35),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: isSending
+                decoration: SalalahTheme.shadedCircleDecoration(),
+                child: widget.isSending
                     ? const Padding(
                         padding: EdgeInsets.all(13),
                         child: CircularProgressIndicator(
@@ -150,7 +164,7 @@ class ChatInputBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isRecording) return _buildRecordingBar();
+    if (widget.isRecording) return _buildRecordingBar();
 
     return SafeArea(
       top: false,
@@ -162,7 +176,7 @@ class ChatInputBar extends StatelessWidget {
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: _surfaceDark,
+                  color: SalalahTheme.surfaceElevated,
                   borderRadius: BorderRadius.circular(26),
                   border: Border.all(color: Colors.white12),
                 ),
@@ -176,15 +190,16 @@ class ChatInputBar extends StatelessWidget {
                       ),
                       tooltip: 'الرموز التعبيرية',
                       onPressed: () {
-                        controller.text = '${controller.text}😊';
-                        controller.selection = TextSelection.fromPosition(
-                          TextPosition(offset: controller.text.length),
+                        widget.controller.text = '${widget.controller.text}😊';
+                        widget.controller.selection =
+                            TextSelection.fromPosition(
+                          TextPosition(offset: widget.controller.text.length),
                         );
                       },
                     ),
                     Expanded(
                       child: TextField(
-                        controller: controller,
+                        controller: widget.controller,
                         minLines: 1,
                         maxLines: 5,
                         style: const TextStyle(
@@ -198,7 +213,7 @@ class ChatInputBar extends StatelessWidget {
                           contentPadding: EdgeInsets.symmetric(vertical: 12),
                         ),
                         textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => onSend(),
+                        onSubmitted: (_) => widget.onSend(),
                       ),
                     ),
                     IconButton(
@@ -207,7 +222,7 @@ class ChatInputBar extends StatelessWidget {
                         color: Colors.white60,
                       ),
                       tooltip: 'إرفاق',
-                      onPressed: onAttachTap,
+                      onPressed: widget.onAttachTap,
                     ),
                     IconButton(
                       icon: const Icon(
@@ -215,7 +230,7 @@ class ChatInputBar extends StatelessWidget {
                         color: Colors.white60,
                       ),
                       tooltip: 'الكاميرا',
-                      onPressed: onCameraTap,
+                      onPressed: widget.onCameraTap,
                     ),
                   ],
                 ),
@@ -223,35 +238,31 @@ class ChatInputBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             ValueListenableBuilder<TextEditingValue>(
-              valueListenable: controller,
+              valueListenable: widget.controller,
               builder: (context, value, _) {
                 final hasText = value.text.trim().isNotEmpty;
+                final icon = hasText
+                    ? Icons.send_rounded
+                    : (_isVideoNoteMode
+                        ? Icons.videocam_rounded
+                        : Icons.mic_rounded);
+
                 return InkWell(
-                  onTap: isSending ? null : (hasText ? onSend : onMicTap),
+                  onTap: widget.isSending
+                      ? null
+                      : (hasText
+                          ? widget.onSend
+                          : (_isVideoNoteMode
+                              ? widget.onVideoNoteTap
+                              : widget.onMicTap)),
+                  onLongPress:
+                      (widget.isSending || hasText) ? null : _toggleMediaMode,
                   borderRadius: BorderRadius.circular(26),
                   child: Container(
                     width: 48,
                     height: 48,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [_waGreenBright, _waGreenDeep],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      border: Border.all(
-                        color: const Color(0xFF69F0AE).withOpacity(0.55),
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _waGreenBright.withOpacity(0.35),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: isSending
+                    decoration: SalalahTheme.shadedCircleDecoration(),
+                    child: widget.isSending
                         ? const Padding(
                             padding: EdgeInsets.all(13),
                             child: CircularProgressIndicator(
@@ -259,11 +270,7 @@ class ChatInputBar extends StatelessWidget {
                               color: Colors.white,
                             ),
                           )
-                        : Icon(
-                            hasText ? Icons.send_rounded : Icons.mic_rounded,
-                            color: Colors.white,
-                            size: 22,
-                          ),
+                        : Icon(icon, color: Colors.white, size: 22),
                   ),
                 );
               },
