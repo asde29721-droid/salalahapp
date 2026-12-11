@@ -16,6 +16,52 @@ class ChatService {
     return _firestore.collection('users').snapshots();
   }
 
+  Stream<DocumentSnapshot>> userStatusStream(
+    String userId,
+  ) {
+    return _firestore.collection('users').doc(userId).snapshots();
+  }
+
+  Future<void> setUserPresence({
+    required String userId,
+    required bool isOnline,
+  }) async {
+    await _firestore.collection('users').doc(userId).set({
+      'isOnline': isOnline,
+      'lastSeen': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> setTypingStatus({
+    required String currentUserId,
+    required String receiverId,
+    required bool isTyping,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    await _firestore.collection('chat_rooms').doc(roomId).set({
+      'typing': {currentUserId: isTyping},
+    }, SetOptions(merge: true));
+  }
+
+  Stream<bool> typingStatusStream({
+    required String currentUserId,
+    required String receiverId,
+  }) {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    return _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .snapshots()
+        .map((doc) {
+      final data = doc.data();
+      final typingMap = data?['typing'];
+      if (typingMap is Map<String, dynamic>) {
+        return typingMap[receiverId] == true;
+      }
+      return false;
+    });
+  }
+
   Stream<List<MessageModel>> messagesStream({
     required String currentUserId,
     required String receiverId,
@@ -63,6 +109,7 @@ class ChatService {
         'lastMessage': cleanMessage.isNotEmpty ? cleanMessage : 'ملف وسائط',
         'lastSenderId': senderId,
         'updatedAt': now,
+        'typing': {senderId: false},
       },
       SetOptions(merge: true),
     );
@@ -124,5 +171,49 @@ class ChatService {
       'message': 'تم حذف هذه الرسالة',
       'mediaUrl': null,
     });
+  }
+
+  Future<void> clearChat({
+    required String currentUserId,
+    required String receiverId,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    final messagesRef = _firestore
+        .collection('chat_rooms')
+        .doc(roomId)
+        .collection('messages');
+    final snapshot = await messagesRef.get();
+    if (snapshot.docs.isEmpty) return;
+
+    final batch = _firestore.batch();
+    for (final doc in snapshot.docs) {
+      batch.delete(doc.reference);
+    }
+    await batch.commit();
+  }
+
+  Future<void> toggleMuteChat({
+    required String currentUserId,
+    required String receiverId,
+    required bool mute,
+  }) async {
+    final roomId = buildChatRoomId(currentUserId, receiverId);
+    await _firestore.collection('users').doc(currentUserId).set({
+      'mutedChats': mute
+          ? FieldValue.arrayUnion([roomId])
+          : FieldValue.arrayRemove([roomId]),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> toggleBlockUser({
+    required String currentUserId,
+    required String targetUserId,
+    required bool block,
+  }) async {
+    await _firestore.collection('users').doc(currentUserId).set({
+      'blockedUsers': block
+          ? FieldValue.arrayUnion([targetUserId])
+          : FieldValue.arrayRemove([targetUserId]),
+    }, SetOptions(merge: true));
   }
 }
