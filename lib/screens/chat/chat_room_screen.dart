@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../core/theme/salalah_theme.dart';
 import '../../models/message_model.dart';
 import '../../services/chat_media_actions.dart';
 import '../../services/chat_service.dart';
@@ -26,10 +27,6 @@ class ChatRoomScreen extends StatefulWidget {
 }
 
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
-  static const Color _bgDark = Color(0xFF0B141A);
-  static const Color _surfaceDark = Color(0xFF141F26);
-  static const Color _waGreenBright = Color(0xFF25D366);
-
   final TextEditingController _msgController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
   final ChatService _chatService = ChatService();
@@ -191,6 +188,117 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
+  void _showSubOptions(List<ListTile> items) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: SalalahTheme.surfaceDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: items),
+        ),
+      ),
+    );
+  }
+
+  void _openGalleryOptions(User currentUser) {
+    _showSubOptions([
+      ListTile(
+        leading: const Icon(Icons.photo_rounded, color: SalalahTheme.waGreenBright),
+        title: const Text('صورة', style: TextStyle(color: Colors.white)),
+        onTap: () {
+          Navigator.pop(context);
+          _mediaActions.pickAndSendImage(
+            context: context,
+            currentUser: currentUser,
+            receiverId: widget.receiverId,
+            receiverEmail: widget.receiverEmail,
+            source: ImageSource.gallery,
+            replyingTo: _replyingTo,
+            onClearReply: _clearReply,
+            onSendingChanged: _setSending,
+            onNotice: _showNotice,
+          );
+        },
+      ),
+      ListTile(
+        leading: const Icon(Icons.collections_rounded, color: SalalahTheme.gold),
+        title: const Text('ألبوم صور', style: TextStyle(color: Colors.white)),
+        onTap: () {
+          Navigator.pop(context);
+          _mediaActions.pickAndSendAlbum(
+            context: context,
+            currentUser: currentUser,
+            receiverId: widget.receiverId,
+            receiverEmail: widget.receiverEmail,
+            replyingTo: _replyingTo,
+            onClearReply: _clearReply,
+            onSendingChanged: _setSending,
+            onNotice: _showNotice,
+          );
+        },
+      ),
+      ListTile(
+        leading: const Icon(Icons.video_library_rounded, color: SalalahTheme.waGreenBright),
+        title: const Text('فيديو', style: TextStyle(color: Colors.white)),
+        onTap: () {
+          Navigator.pop(context);
+          _mediaActions.pickAndSendVideo(
+            context: context,
+            currentUser: currentUser,
+            receiverId: widget.receiverId,
+            receiverEmail: widget.receiverEmail,
+            replyingTo: _replyingTo,
+            onClearReply: _clearReply,
+            onSendingChanged: _setSending,
+            onNotice: _showNotice,
+          );
+        },
+      ),
+    ]);
+  }
+
+  void _openDocumentOptions(User currentUser) {
+    _showSubOptions([
+      ListTile(
+        leading: const Icon(Icons.insert_drive_file_rounded, color: SalalahTheme.waGreenBright),
+        title: const Text('اختيار مستند', style: TextStyle(color: Colors.white)),
+        onTap: () {
+          Navigator.pop(context);
+          _mediaActions.pickAndSendFile(
+            currentUser: currentUser,
+            receiverId: widget.receiverId,
+            receiverEmail: widget.receiverEmail,
+            replyingTo: _replyingTo,
+            onClearReply: _clearReply,
+            onSendingChanged: _setSending,
+            onNotice: _showNotice,
+          );
+        },
+      ),
+      ListTile(
+        leading: const Icon(Icons.document_scanner_rounded, color: SalalahTheme.gold),
+        title: const Text('مسح مستند ضوئياً (PDF)', style: TextStyle(color: Colors.white)),
+        onTap: () {
+          Navigator.pop(context);
+          _mediaActions.scanAndSendPdf(
+            context: context,
+            currentUser: currentUser,
+            receiverId: widget.receiverId,
+            receiverEmail: widget.receiverEmail,
+            replyingTo: _replyingTo,
+            onClearReply: _clearReply,
+            onSendingChanged: _setSending,
+            onNotice: _showNotice,
+          );
+        },
+      ),
+    ]);
+  }
+
   Future<void> _handleMenuAction(String action, User currentUser) async {
     if (action == 'search') {
       setState(() {
@@ -215,14 +323,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         block: next,
       );
       if (mounted) setState(() => _isBlocked = next);
-      _showNotice(next ? 'تم حظر المستخدم' : 'تم إلغاء حظر المستخدم');
+      _showNotice(next ? 'تم الحظر' : 'تم إلغاء الحظر');
     } else if (action == 'clear') {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
-            backgroundColor: _surfaceDark,
+            backgroundColor: SalalahTheme.surfaceDark,
             title: const Text(
               'مسح محتوى الدردشة',
               style: TextStyle(color: Colors.white),
@@ -257,91 +365,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  void _openAttachments(User currentUser) {
-    showChatAttachmentMenu(
-      context: context,
-      onGalleryTap: () => _mediaActions.pickAndSendImage(
-        context: context,
-        currentUser: currentUser,
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        source: ImageSource.gallery,
-        replyingTo: _replyingTo,
-        onClearReply: _clearReply,
-        onSendingChanged: _setSending,
-        onNotice: _showNotice,
-      ),
-      onAlbumTap: () => _mediaActions.pickAndSendAlbum(
-        context: context,
-        currentUser: currentUser,
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        replyingTo: _replyingTo,
-        onClearReply: _clearReply,
-        onSendingChanged: _setSending,
-        onNotice: _showNotice,
-      ),
-      onCameraTap: () => _mediaActions.pickAndSendImage(
-        context: context,
-        currentUser: currentUser,
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        source: ImageSource.camera,
-        replyingTo: _replyingTo,
-        onClearReply: _clearReply,
-        onSendingChanged: _setSending,
-        onNotice: _showNotice,
-      ),
-      onVideoTap: () => _mediaActions.pickAndSendVideo(
-        context: context,
-        currentUser: currentUser,
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        replyingTo: _replyingTo,
-        onClearReply: _clearReply,
-        onSendingChanged: _setSending,
-        onNotice: _showNotice,
-      ),
-      onVideoNoteTap: () => _mediaActions.recordAndSendVideoNote(
-        currentUser: currentUser,
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        replyingTo: _replyingTo,
-        onClearReply: _clearReply,
-        onSendingChanged: _setSending,
-        onNotice: _showNotice,
-      ),
-      onScanDocumentTap: () => _mediaActions.scanAndSendPdf(
-        context: context,
-        currentUser: currentUser,
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        replyingTo: _replyingTo,
-        onClearReply: _clearReply,
-        onSendingChanged: _setSending,
-        onNotice: _showNotice,
-      ),
-      onDocumentTap: () => _mediaActions.pickAndSendFile(
-        currentUser: currentUser,
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        replyingTo: _replyingTo,
-        onClearReply: _clearReply,
-        onSendingChanged: _setSending,
-        onNotice: _showNotice,
-      ),
-      onAudioTap: () => _mediaActions.pickAndSendAudio(
-        currentUser: currentUser,
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        replyingTo: _replyingTo,
-        onClearReply: _clearReply,
-        onSendingChanged: _setSending,
-        onNotice: _showNotice,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -349,7 +372,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       return const Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          backgroundColor: _bgDark,
+          backgroundColor: SalalahTheme.bgDark,
           body: Center(
             child: Text(
               'يرجى تسجيل الدخول',
@@ -363,7 +386,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _bgDark,
+        backgroundColor: SalalahTheme.bgDark,
         appBar: ChatRoomAppBar(
           currentUid: currentUser.uid,
           receiverId: widget.receiverId,
@@ -380,8 +403,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             _searchQuery = '';
             _searchController.clear();
           }),
-          onVideoCallTap: () => _showNotice('مكالمة الفيديو في المرحلة 9'),
-          onVoiceCallTap: () => _showNotice('المكالمة الصوتية في المرحلة 9'),
+          onVideoCallTap: () =>
+              _showNotice('خدمة مكالمات الفيديو قيد التفعيل'),
+          onVoiceCallTap: () =>
+              _showNotice('خدمة المكالمات الصوتية قيد التفعيل'),
           onMenuAction: (action) => _handleMenuAction(action, currentUser),
         ),
         body: Column(
@@ -404,7 +429,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   if (snapshot.connectionState == ConnectionState.waiting &&
                       !snapshot.hasData) {
                     return const Center(
-                      child: CircularProgressIndicator(color: _waGreenBright),
+                      child: CircularProgressIndicator(
+                        color: SalalahTheme.waGreenBright,
+                      ),
                     );
                   }
 
@@ -474,7 +501,31 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   isRecordingPaused: recState.isPaused,
                   recordingDuration: recState.duration,
                   onSend: () => _sendMessage(currentUser),
-                  onAttachTap: () => _openAttachments(currentUser),
+                  onAttachTap: () => showChatAttachmentMenu(
+                    context: context,
+                    onGalleryTap: () => _openGalleryOptions(currentUser),
+                    onCameraTap: () => _mediaActions.pickAndSendImage(
+                      context: context,
+                      currentUser: currentUser,
+                      receiverId: widget.receiverId,
+                      receiverEmail: widget.receiverEmail,
+                      source: ImageSource.camera,
+                      replyingTo: _replyingTo,
+                      onClearReply: _clearReply,
+                      onSendingChanged: _setSending,
+                      onNotice: _showNotice,
+                    ),
+                    onDocumentTap: () => _openDocumentOptions(currentUser),
+                    onAudioTap: () => _mediaActions.pickAndSendAudio(
+                      currentUser: currentUser,
+                      receiverId: widget.receiverId,
+                      receiverEmail: widget.receiverEmail,
+                      replyingTo: _replyingTo,
+                      onClearReply: _clearReply,
+                      onSendingChanged: _setSending,
+                      onNotice: _showNotice,
+                    ),
+                  ),
                   onCameraTap: () => _mediaActions.pickAndSendImage(
                     context: context,
                     currentUser: currentUser,
@@ -487,6 +538,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     onNotice: _showNotice,
                   ),
                   onMicTap: _startVoiceRecording,
+                  onVideoNoteTap: () => _mediaActions.recordAndSendVideoNote(
+                    currentUser: currentUser,
+                    receiverId: widget.receiverId,
+                    receiverEmail: widget.receiverEmail,
+                    replyingTo: _replyingTo,
+                    onClearReply: _clearReply,
+                    onSendingChanged: _setSending,
+                    onNotice: _showNotice,
+                  ),
                   onCancelRecording: _voiceService.cancel,
                   onTogglePauseRecording: _voiceService.togglePause,
                   onSendRecording: () => _sendVoiceRecording(currentUser),
