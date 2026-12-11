@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/message_model.dart';
+import 'video_message_player.dart';
 import 'voice_message_player.dart';
 
 class MessageBubble extends StatelessWidget {
@@ -22,6 +23,25 @@ class MessageBubble extends StatelessWidget {
   static const Color _otherBubbleDark = Color(0xFF1F2C34);
   static const Color _gold = Color(0xFFD4AF37);
 
+  bool get _isHdMedia {
+    final text = message.message.trim();
+    return text.startsWith('[HD]') || text.endsWith('(HD)');
+  }
+
+  String get _mediaCaption {
+    var text = message.message.trim();
+    if (text.startsWith('[HD]')) {
+      text = text.substring(4).trim();
+    }
+    const placeholders = {
+      '📷 صورة',
+      '📷 صورة (HD)',
+      '🎥 فيديو',
+      '🎥 فيديو (HD)',
+    };
+    return placeholders.contains(text) ? '' : text;
+  }
+
   String _formatTime(DateTime? time) {
     if (time == null) return '';
     final hour = time.hour.toString().padLeft(2, '0');
@@ -38,9 +58,7 @@ class MessageBubble extends StatelessWidget {
         child: Stack(
           alignment: Alignment.topRight,
           children: [
-            InteractiveViewer(
-              child: Image.network(url, fit: BoxFit.contain),
-            ),
+            InteractiveViewer(child: Image.network(url, fit: BoxFit.contain)),
             IconButton(
               icon: const Icon(Icons.close, color: Colors.white, size: 28),
               onPressed: () => Navigator.pop(ctx),
@@ -63,6 +81,9 @@ class MessageBubble extends StatelessWidget {
   }
 
   void _showMessageActions(BuildContext context) {
+    final copyableText =
+        message.type == 'text' ? message.message : _mediaCaption;
+
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF141F26),
@@ -88,9 +109,7 @@ class MessageBubble extends StatelessWidget {
                       onReply?.call();
                     },
                   ),
-                if (!message.isDeleted &&
-                    message.type == 'text' &&
-                    message.message.isNotEmpty)
+                if (!message.isDeleted && copyableText.isNotEmpty)
                   ListTile(
                     leading:
                         const Icon(Icons.copy_rounded, color: Colors.white70),
@@ -99,7 +118,7 @@ class MessageBubble extends StatelessWidget {
                       style: TextStyle(color: Colors.white),
                     ),
                     onTap: () {
-                      Clipboard.setData(ClipboardData(text: message.message));
+                      Clipboard.setData(ClipboardData(text: copyableText));
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('تم نسخ الرسالة')),
@@ -186,6 +205,70 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  Widget _buildImageContent(BuildContext context, String url) {
+    return GestureDetector(
+      onTap: () => _openFullImage(context, url),
+      child: Stack(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.network(
+              url,
+              width: 225,
+              height: 220,
+              fit: BoxFit.cover,
+              loadingBuilder: (ctx, child, progress) {
+                if (progress == null) return child;
+                return const SizedBox(
+                  width: 225,
+                  height: 160,
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: Color(0xFF25D366),
+                      strokeWidth: 2.2,
+                    ),
+                  ),
+                );
+              },
+              errorBuilder: (_, __, ___) => const SizedBox(
+                width: 225,
+                height: 100,
+                child: Center(
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white54,
+                    size: 36,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (_isHdMedia)
+            Positioned(
+              top: 8,
+              left: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: _gold, width: 1),
+                ),
+                child: const Text(
+                  'HD',
+                  style: TextStyle(
+                    color: _gold,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final timeText = _formatTime(message.timestamp);
@@ -193,8 +276,10 @@ class MessageBubble extends StatelessWidget {
         !message.isDeleted && (message.replyToText?.trim().isNotEmpty ?? false);
     final hasUrl = message.mediaUrl?.trim().isNotEmpty ?? false;
     final isImage = !message.isDeleted && message.type == 'image' && hasUrl;
+    final isVideo = !message.isDeleted && message.type == 'video' && hasUrl;
     final isFile = !message.isDeleted && message.type == 'file' && hasUrl;
     final isAudio = !message.isDeleted && message.type == 'audio' && hasUrl;
+    final caption = _mediaCaption;
 
     return Dismissible(
       key: ValueKey('swipe_${message.id}'),
@@ -249,10 +334,8 @@ class MessageBubble extends StatelessWidget {
                 if (hasReply)
                   Container(
                     margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 5,
-                    ),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                     decoration: BoxDecoration(
                       color: Colors.black26,
                       borderRadius: BorderRadius.circular(8),
@@ -283,44 +366,37 @@ class MessageBubble extends StatelessWidget {
                       ],
                     ),
                   ),
-                if (isImage)
-                  GestureDetector(
-                    onTap: () => _openFullImage(context, message.mediaUrl!),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.network(
-                        message.mediaUrl!,
-                        width: 220,
-                        height: 220,
-                        fit: BoxFit.cover,
-                        loadingBuilder: (ctx, child, progress) {
-                          if (progress == null) return child;
-                          return const SizedBox(
-                            width: 220,
-                            height: 160,
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                color: Color(0xFF25D366),
-                                strokeWidth: 2.2,
-                              ),
-                            ),
-                          );
-                        },
-                        errorBuilder: (_, __, ___) => const SizedBox(
-                          width: 220,
-                          height: 100,
-                          child: Center(
-                            child: Icon(
-                              Icons.broken_image_outlined,
-                              color: Colors.white54,
-                              size: 36,
-                            ),
-                          ),
+                if (isImage) ...[
+                  _buildImageContent(context, message.mediaUrl!),
+                  if (caption.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        caption,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
                         ),
                       ),
                     ),
-                  )
-                else if (isAudio)
+                ] else if (isVideo) ...[
+                  VideoMessageCard(
+                    videoUrl: message.mediaUrl!,
+                    isHd: _isHdMedia,
+                    caption: caption,
+                  ),
+                  if (caption.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        caption,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                        ),
+                      ),
+                    ),
+                ] else if (isAudio)
                   VoiceMessagePlayer(
                     audioUrl: message.mediaUrl!,
                     isMe: isMe,
