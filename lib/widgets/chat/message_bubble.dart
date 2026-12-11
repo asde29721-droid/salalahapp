@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/message_model.dart';
+import 'media_album_and_note.dart';
 import 'video_message_player.dart';
 import 'voice_message_player.dart';
 
@@ -30,14 +31,14 @@ class MessageBubble extends StatelessWidget {
 
   String get _mediaCaption {
     var text = message.message.trim();
-    if (text.startsWith('[HD]')) {
-      text = text.substring(4).trim();
-    }
+    if (text.startsWith('[HD]')) text = text.substring(4).trim();
+    if (text.startsWith('🖼️ ألبوم')) return '';
     const placeholders = {
       '📷 صورة',
       '📷 صورة (HD)',
       '🎥 فيديو',
       '🎥 فيديو (HD)',
+      '🎥 رسالة مرئية',
     };
     return placeholders.contains(text) ? '' : text;
   }
@@ -217,19 +218,6 @@ class MessageBubble extends StatelessWidget {
               width: 225,
               height: 220,
               fit: BoxFit.cover,
-              loadingBuilder: (ctx, child, progress) {
-                if (progress == null) return child;
-                return const SizedBox(
-                  width: 225,
-                  height: 160,
-                  child: Center(
-                    child: CircularProgressIndicator(
-                      color: Color(0xFF25D366),
-                      strokeWidth: 2.2,
-                    ),
-                  ),
-                );
-              },
               errorBuilder: (_, __, ___) => const SizedBox(
                 width: 225,
                 height: 100,
@@ -269,17 +257,77 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  Widget _buildBodyContent(BuildContext context, String caption) {
+    final hasUrl = message.mediaUrl?.trim().isNotEmpty ?? false;
+    if (message.isDeleted || !hasUrl) {
+      return Text(
+        message.isDeleted ? '🚫 تم حذف هذه الرسالة' : message.message,
+        style: TextStyle(
+          color: message.isDeleted ? Colors.white54 : Colors.white,
+          fontSize: 15.5,
+          fontStyle: message.isDeleted ? FontStyle.italic : FontStyle.normal,
+        ),
+      );
+    }
+
+    final url = message.mediaUrl!;
+    switch (message.type) {
+      case 'image':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildImageContent(context, url),
+            if (caption.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  caption,
+                  style: const TextStyle(color: Colors.white, fontSize: 14.5),
+                ),
+              ),
+          ],
+        );
+      case 'album':
+        return MediaAlbumGrid(mediaUrlJson: url, caption: caption);
+      case 'video':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            VideoMessageCard(videoUrl: url, isHd: _isHdMedia, caption: caption),
+            if (caption.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  caption,
+                  style: const TextStyle(color: Colors.white, fontSize: 14.5),
+                ),
+              ),
+          ],
+        );
+      case 'video_note':
+        return VideoNoteBubble(videoUrl: url);
+      case 'audio':
+        return VoiceMessagePlayer(
+          audioUrl: url,
+          isMe: isMe,
+          fallbackLabel:
+              message.message.isNotEmpty ? message.message : 'رسالة صوتية',
+        );
+      case 'file':
+        return _buildDocumentCard(context, url);
+      default:
+        return Text(
+          message.message,
+          style: const TextStyle(color: Colors.white, fontSize: 15.5),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final timeText = _formatTime(message.timestamp);
     final hasReply =
         !message.isDeleted && (message.replyToText?.trim().isNotEmpty ?? false);
-    final hasUrl = message.mediaUrl?.trim().isNotEmpty ?? false;
-    final isImage = !message.isDeleted && message.type == 'image' && hasUrl;
-    final isVideo = !message.isDeleted && message.type == 'video' && hasUrl;
-    final isFile = !message.isDeleted && message.type == 'file' && hasUrl;
-    final isAudio = !message.isDeleted && message.type == 'audio' && hasUrl;
-    final caption = _mediaCaption;
 
     return Dismissible(
       key: ValueKey('swipe_${message.id}'),
@@ -366,59 +414,7 @@ class MessageBubble extends StatelessWidget {
                       ],
                     ),
                   ),
-                if (isImage) ...[
-                  _buildImageContent(context, message.mediaUrl!),
-                  if (caption.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        caption,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14.5,
-                        ),
-                      ),
-                    ),
-                ] else if (isVideo) ...[
-                  VideoMessageCard(
-                    videoUrl: message.mediaUrl!,
-                    isHd: _isHdMedia,
-                    caption: caption,
-                  ),
-                  if (caption.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        caption,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14.5,
-                        ),
-                      ),
-                    ),
-                ] else if (isAudio)
-                  VoiceMessagePlayer(
-                    audioUrl: message.mediaUrl!,
-                    isMe: isMe,
-                    fallbackLabel: message.message.isNotEmpty
-                        ? message.message
-                        : 'رسالة صوتية',
-                  )
-                else if (isFile)
-                  _buildDocumentCard(context, message.mediaUrl!)
-                else
-                  Text(
-                    message.isDeleted
-                        ? '🚫 تم حذف هذه الرسالة'
-                        : message.message,
-                    style: TextStyle(
-                      color: message.isDeleted ? Colors.white54 : Colors.white,
-                      fontSize: 15.5,
-                      fontStyle: message.isDeleted
-                          ? FontStyle.italic
-                          : FontStyle.normal,
-                    ),
-                  ),
+                _buildBodyContent(context, _mediaCaption),
                 const SizedBox(height: 4),
                 Row(
                   mainAxisSize: MainAxisSize.min,
