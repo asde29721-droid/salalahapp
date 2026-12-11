@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../models/message_model.dart';
 import '../../services/chat_service.dart';
 import '../../services/supabase_storage_service.dart';
+import '../../services/voice_recorder_service.dart';
 import '../../widgets/chat/chat_attachment_sheet.dart';
 import '../../widgets/chat/chat_input_bar.dart';
 import '../../widgets/chat/chat_room_app_bar.dart';
@@ -34,6 +35,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final TextEditingController _msgController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
   final ChatService _chatService = ChatService();
+  final VoiceRecorderService _voiceService = VoiceRecorderService();
   final ImagePicker _picker = ImagePicker();
 
   bool _isSending = false;
@@ -69,6 +71,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         isTyping: false,
       );
     }
+    _voiceService.dispose();
     _msgController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -87,7 +90,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         isTyping: true,
       );
     }
-
     _typingTimer?.cancel();
     if (hasText) {
       _typingTimer = Timer(const Duration(seconds: 2), () {
@@ -120,6 +122,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     } finally {
       _isMarkingRead = false;
     }
+  }
+
+  void _showNotice(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _sendMessage(User currentUser) async {
@@ -155,29 +162,32 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  Future<void> _pickAndSendImage(User currentUser, ImageSource source) async {
+  Future<void> _uploadAndSendMedia({
+    required User currentUser,
+    required File file,
+    required String folder,
+    required String type,
+    required String label,
+    required String errorText,
+  }) async {
     if (_isSending) return;
-    final picked = await _picker.pickImage(source: source, imageQuality: 75);
-    if (picked == null) return;
-
     final reply = _replyingTo;
     setState(() {
       _isSending = true;
       _replyingTo = null;
     });
-
     try {
       final url = await SupabaseStorageService.uploadMediaFile(
-        file: File(picked.path),
-        folder: 'images',
+        file: file,
+        folder: folder,
       );
       await _chatService.sendTextMessage(
         senderId: currentUser.uid,
         senderEmail: currentUser.email ?? '',
         receiverId: widget.receiverId,
         receiverEmail: widget.receiverEmail,
-        message: '📷 صورة',
-        type: 'image',
+        message: label,
+        type: type,
         mediaUrl: url,
         replyToId: reply?.id,
         replyToText: reply?.message,
@@ -186,57 +196,74 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             : (reply.senderId == currentUser.uid ? 'أنت' : widget.receiverEmail),
       );
     } catch (_) {
-      _showNotice('تعذر رفع الصورة، تحقق من الاتصال');
+      _showNotice(errorText);
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
   }
 
+  Future<void> _pickAndSendImage(User currentUser, ImageSource source) async {
+    final picked = await _picker.pickImage(source: source, imageQuality: 75);
+    if (picked == null) return;
+    await _uploadAndSendMedia(
+      currentUser: currentUser,
+      file: File(picked.path),
+      folder: 'images',
+      type: 'image',
+      label: '📷 صورة',
+      errorText: 'تعذر رفع الصورة، تحقق من الاتصال',
+    );
+  }
+
   Future<void> _pickAndSendFile(User currentUser) async {
-    if (_isSending) return;
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
     );
     final path = result?.files.single.path;
     if (path == null) return;
+    await _uploadAndSendMedia(
+      currentUser: currentUser,
+      file: File(path),
+      folder: 'documents',
+      type: 'file',
+      label: result!.files.single.name,
+      errorText: 'تعذر رفع المستند، تحقق من الاتصال',
+    );
+  }
 
-    final fileName = result!.files.single.name;
-    final reply = _replyingTo;
-    setState(() {
-      _isSending = true;
-      _replyingTo = null;
-    });
+  Future<void> _pickAndSendAudioFile(User currentUser) async {
+    final result = await FilePicker.platform.pickFiles(type: FileType.audio);
+    final path = result?.files.single.path;
+    if (path == null) return;
+    await _uploadAndSendMedia(
+      currentUser: currentUser,
+      file: File(path),
+      folder: 'audio',
+      type: 'audio',
+      label: result!.files.single.name,
+      errorText: 'تعذر رفع المقطع الصوتي، تحقق من الاتصال',
+    );
+  }
 
-    try {
-      final url = await SupabaseStorageService.uploadMediaFile(
-        file: File(path),
-        folder: 'documents',
-      );
-      await _chatService.sendTextMessage(
-        senderId: currentUser.uid,
-        senderEmail: currentUser.email ?? '',
-        receiverId: widget.receiverId,
-        receiverEmail: widget.receiverEmail,
-        message: fileName,
-        type: 'file',
-        mediaUrl: url,
-        replyToId: reply?.id,
-        replyToText: reply?.message,
-        replyToSender: reply == null
-            ? null
-            : (reply.senderId == currentUser.uid ? 'أنت' : widget.receiverEmail),
-      );
-    } catch (_) {
-      _showNotice('تعذر رفع المستند، تحقق من الاتصال');
-    } finally {
-      if (mounted) setState(() => _isSending = false);
+  Future<void> _startVoiceRecording() async {
+    final started = await _voiceService.start();
+    if (!started) {
+      _showNotice('يرجى السماح بصلاحية الميكروفون لتسجيل رسالة صوتية');
     }
   }
 
-  void _showNotice(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  Future<void> _sendVoiceRecording(User currentUser) async {
+    final result = await _voiceService.stop();
+    if (result == null) return;
+    await _uploadAndSendMedia(
+      currentUser: currentUser,
+      file: result.file,
+      folder: 'audio',
+      type: 'audio',
+      label: '🎤 رسالة صوتية (${result.durationLabel})',
+      errorText: 'تعذر إرسال الرسالة الصوتية، تحقق من الاتصال',
+    );
   }
 
   Future<void> _handleMenuAction(String action, User currentUser) async {
@@ -247,23 +274,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _searchController.clear();
       });
     } else if (action == 'mute') {
-      final nextMute = !_isMuted;
+      final next = !_isMuted;
       await _chatService.toggleMuteChat(
         currentUserId: currentUser.uid,
         receiverId: widget.receiverId,
-        mute: nextMute,
+        mute: next,
       );
-      if (mounted) setState(() => _isMuted = nextMute);
-      _showNotice(nextMute ? 'تم كتم إشعارات المحادثة' : 'تم إلغاء الكتم');
+      if (mounted) setState(() => _isMuted = next);
+      _showNotice(next ? 'تم كتم إشعارات المحادثة' : 'تم إلغاء كتم الإشعارات');
     } else if (action == 'block') {
-      final nextBlock = !_isBlocked;
+      final next = !_isBlocked;
       await _chatService.toggleBlockUser(
         currentUserId: currentUser.uid,
         targetUserId: widget.receiverId,
-        block: nextBlock,
+        block: next,
       );
-      if (mounted) setState(() => _isBlocked = nextBlock);
-      _showNotice(nextBlock ? 'تم حظر المستخدم' : 'تم إلغاء حظر المستخدم');
+      if (mounted) setState(() => _isBlocked = next);
+      _showNotice(next ? 'تم حظر المستخدم' : 'تم إلغاء حظر المستخدم');
     } else if (action == 'clear') {
       final ok = await showDialog<bool>(
         context: context,
@@ -343,8 +370,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             _searchQuery = '';
             _searchController.clear();
           }),
-          onVideoCallTap: () => _showNotice('اتصال الفيديو جاهز للمرحلة القادمة'),
-          onVoiceCallTap: () => _showNotice('الاتصال الصوتي جاهز للمرحلة القادمة'),
+          onVideoCallTap: () => _showNotice('مكالمة الفيديو في المرحلة 9'),
+          onVoiceCallTap: () => _showNotice('المكالمة الصوتية في المرحلة 9'),
           onMenuAction: (action) => _handleMenuAction(action, currentUser),
         ),
         body: Column(
@@ -427,22 +454,33 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               receiverEmail: widget.receiverEmail,
               onCancel: () => setState(() => _replyingTo = null),
             ),
-            ChatInputBar(
-              controller: _msgController,
-              isSending: _isSending,
-              onSend: () => _sendMessage(currentUser),
-              onAttachTap: () => showChatAttachmentMenu(
-                context: context,
-                onGalleryTap: () =>
-                    _pickAndSendImage(currentUser, ImageSource.gallery),
-                onCameraTap: () =>
-                    _pickAndSendImage(currentUser, ImageSource.camera),
-                onDocumentTap: () => _pickAndSendFile(currentUser),
-                onAudioTap: () => _showNotice('الرسائل الصوتية في الخطوة القادمة'),
-              ),
-              onCameraTap: () =>
-                  _pickAndSendImage(currentUser, ImageSource.camera),
-              onMicTap: () => _showNotice('الرسائل الصوتية في الخطوة القادمة'),
+            ValueListenableBuilder<VoiceRecorderState>(
+              valueListenable: _voiceService.state,
+              builder: (context, recState, _) {
+                return ChatInputBar(
+                  controller: _msgController,
+                  isSending: _isSending,
+                  isRecording: recState.isRecording,
+                  isRecordingPaused: recState.isPaused,
+                  recordingDuration: recState.duration,
+                  onSend: () => _sendMessage(currentUser),
+                  onAttachTap: () => showChatAttachmentMenu(
+                    context: context,
+                    onGalleryTap: () =>
+                        _pickAndSendImage(currentUser, ImageSource.gallery),
+                    onCameraTap: () =>
+                        _pickAndSendImage(currentUser, ImageSource.camera),
+                    onDocumentTap: () => _pickAndSendFile(currentUser),
+                    onAudioTap: () => _pickAndSendAudioFile(currentUser),
+                  ),
+                  onCameraTap: () =>
+                      _pickAndSendImage(currentUser, ImageSource.camera),
+                  onMicTap: _startVoiceRecording,
+                  onCancelRecording: _voiceService.cancel,
+                  onTogglePauseRecording: _voiceService.togglePause,
+                  onSendRecording: () => _sendVoiceRecording(currentUser),
+                );
+              },
             ),
           ],
         ),
