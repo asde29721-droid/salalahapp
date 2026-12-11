@@ -1,17 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../models/message_model.dart';
 
 class MessageBubble extends StatelessWidget {
   final MessageModel message;
   final bool isMe;
+  final VoidCallback? onReply;
+  final VoidCallback? onDelete;
 
   const MessageBubble({
     super.key,
     required this.message,
     required this.isMe,
+    this.onReply,
+    this.onDelete,
   });
 
-  static const Color _myBubbleGreen = Color(0xFFDCF8C6);
+  static const Color _myBubbleDark = Color(0xFF005C4B);
+  static const Color _otherBubbleDark = Color(0xFF1F2C34);
+  static const Color _gold = Color(0xFFD4AF37);
 
   String _formatTime(DateTime? time) {
     if (time == null) return '';
@@ -20,56 +27,200 @@ class MessageBubble extends StatelessWidget {
     return '$hour:$minute';
   }
 
+  void _showMessageActions(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF141F26),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!message.isDeleted && onReply != null)
+                  ListTile(
+                    leading: const Icon(Icons.reply_rounded, color: _gold),
+                    title: const Text(
+                      'رد على الرسالة',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      onReply?.call();
+                    },
+                  ),
+                if (!message.isDeleted && message.message.isNotEmpty)
+                  ListTile(
+                    leading: const Icon(Icons.copy_rounded, color: Colors.white70),
+                    title: const Text(
+                      'نسخ النص',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: message.message));
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تم نسخ الرسالة')),
+                      );
+                    },
+                  ),
+                if (isMe && !message.isDeleted && onDelete != null)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Colors.redAccent,
+                    ),
+                    title: const Text(
+                      'حذف لدى الجميع',
+                      style: TextStyle(color: Colors.redAccent),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      onDelete?.call();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final timeText = _formatTime(message.timestamp);
+    final hasReply =
+        !message.isDeleted && (message.replyToText?.trim().isNotEmpty ?? false);
 
-    return Align(
-      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.78,
+    return Dismissible(
+      key: ValueKey('swipe_${message.id}'),
+      direction: message.isDeleted
+          ? DismissDirection.none
+          : DismissDirection.startToEnd,
+      confirmDismiss: (_) async {
+        onReply?.call();
+        return false;
+      },
+      background: const Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 18),
+          child: Icon(Icons.reply_rounded, color: _gold),
         ),
-        decoration: BoxDecoration(
-          color: isMe ? _myBubbleGreen : Colors.white,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(14),
-            topRight: const Radius.circular(14),
-            bottomLeft: isMe ? const Radius.circular(14) : const Radius.circular(4),
-            bottomRight: isMe ? const Radius.circular(4) : const Radius.circular(14),
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x14000000),
-              blurRadius: 2,
-              offset: Offset(0, 1),
+      ),
+      child: Align(
+        alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+        child: GestureDetector(
+          onLongPress: () => _showMessageActions(context),
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.of(context).size.width * 0.78,
             ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              message.message,
-              style: const TextStyle(
-                color: Colors.black87,
-                fontSize: 16,
+            decoration: BoxDecoration(
+              color: isMe ? _myBubbleDark : _otherBubbleDark,
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(14),
+                topRight: const Radius.circular(14),
+                bottomLeft: isMe
+                    ? const Radius.circular(14)
+                    : const Radius.circular(4),
+                bottomRight: isMe
+                    ? const Radius.circular(4)
+                    : const Radius.circular(14),
               ),
-            ),
-            if (timeText.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                timeText,
-                style: const TextStyle(
-                  color: Colors.black45,
-                  fontSize: 11,
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x24000000),
+                  blurRadius: 3,
+                  offset: Offset(0, 1),
                 ),
-              ),
-            ],
-          ],
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (hasReply)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black26,
+                      borderRadius: BorderRadius.circular(8),
+                      border: const Border(
+                        right: BorderSide(color: _gold, width: 3),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          message.replyToSender ?? 'رد على رسالة',
+                          style: const TextStyle(
+                            color: _gold,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          message.replyToText ?? '',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Text(
+                  message.isDeleted ? '🚫 تم حذف هذه الرسالة' : message.message,
+                  style: TextStyle(
+                    color: message.isDeleted ? Colors.white54 : Colors.white,
+                    fontSize: 15.5,
+                    fontStyle:
+                        message.isDeleted ? FontStyle.italic : FontStyle.normal,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (timeText.isNotEmpty)
+                      Text(
+                        timeText,
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    if (isMe) ...[
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.done_all_rounded,
+                        size: 15,
+                        color: message.isRead
+                            ? const Color(0xFF53BDEB)
+                            : Colors.white54,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
