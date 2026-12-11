@@ -1,12 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:xml/xml.dart' as xml;
 
-// ==========================================
-// 5. شاشة الأخبار (12 قناة + شريط عاجل تلقائي)
-// ==========================================
 class _NewsItem {
   final String title;
   final String link;
@@ -27,63 +25,109 @@ class NewsScreen extends StatefulWidget {
 }
 
 class _NewsScreenState extends State<NewsScreen> {
-  final _channels = [
+  // 14 قناة إخبارية: القنوات العربية أولاً (من اليمين) تليها القنوات الإنجليزية
+  static const List> _channels = [
+    // --- القنوات العربية (8 قنوات) ---
     {
       'name': 'الجزيرة',
       'url':
           'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9',
     },
-    {'name': 'العربية', 'url': 'https://www.alarabiya.net/tools/rss'},
-    {'name': 'BBC عربي', 'url': 'https://feeds.bbci.co.uk/arabic/rss.xml'},
     {
-      'name': 'سكاي نيوز',
+      'name': 'العربية',
+      'url': 'https://www.alarabiya.net/.mrss/ar.xml',
+    },
+    {
+      'name': 'القاهرة الإخبارية',
+      'url': 'https://www.youm7.com/rss/SectionRss?SectionID=65',
+    },
+    {
+      'name': 'الجزيرة مباشر',
+      'url': 'https://mubasher.aljazeera.net/rss.xml',
+    },
+    {
+      'name': 'BBC عربي',
+      'url': 'https://feeds.bbci.co.uk/arabic/rss.xml',
+    },
+    {
+      'name': 'سكاي نيوز عربية',
       'url': 'https://www.skynewsarabia.com/web/rss/2/rss.xml',
     },
-    {'name': 'رويترز عربي', 'url': 'https://www.reuters.com/ar/rss'},
-    {'name': 'فرانس 24 عربي', 'url': 'https://www.france24.com/ar/rss'},
-    {'name': 'Al Jazeera', 'url': 'https://www.aljazeera.com/xml/rss/all.xml'},
-    {'name': 'BBC News', 'url': 'https://feeds.bbci.co.uk/news/rss.xml'},
-    {'name': 'CNN', 'url': 'http://rss.cnn.com/rss/edition.rss'},
     {
-      'name': 'Reuters',
-      'url':
-          'https://www.reutersagency.com/feed/?best-topics=world&post_type=best',
+      'name': 'فرانس 24 عربي',
+      'url': 'https://www.france24.com/ar/rss',
     },
-    {'name': 'Sky News', 'url': 'https://feeds.skynews.com/feeds/rss/world.xml'},
-    {'name': 'France 24', 'url': 'https://www.france24.com/en/rss'},
+    {
+      'name': 'RT عربي',
+      'url': 'https://arabic.rt.com/rss/',
+    },
+    // --- القنوات الإنجليزية (6 قنوات) ---
+    {
+      'name': 'Al Jazeera',
+      'url': 'https://www.aljazeera.com/xml/rss/all.xml',
+    },
+    {
+      'name': 'BBC News',
+      'url': 'https://feeds.bbci.co.uk/news/rss.xml',
+    },
+    {
+      'name': 'CNN',
+      'url': 'https://rss.cnn.com/rss/edition.rss',
+    },
+    {
+      'name': 'Sky News',
+      'url': 'https://feeds.skynews.com/feeds/rss/world.xml',
+    },
+    {
+      'name': 'France 24',
+      'url': 'https://www.france24.com/en/rss',
+    },
+    {
+      'name': 'DW News',
+      'url': 'https://rss.dw.com/rdf/rss-en-all',
+    },
   ];
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: _channels.length,
-      child: Scaffold(
-        backgroundColor: const Color(0xFF0A0A0C),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF075E54),
-          title: const Text(
-            'غرفة الأخبار العالمية',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-          ),
-          bottom: TabBar(
-            isScrollable: true,
-            indicatorColor: const Color(0xFFD4AF37),
-            labelColor: const Color(0xFFD4AF37),
-            unselectedLabelColor: Colors.white70,
-            tabs: _channels.map((c) => Tab(text: c['name'])).toList(),
-          ),
-        ),
-        body: Column(
-          children: [
-            const NewsTicker(),
-            Expanded(
-              child: TabBarView(
-                children: _channels
-                    .map((c) => NewsListView(feedUrl: c['url']!))
-                    .toList(),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: DefaultTabController(
+        length: _channels.length,
+        child: Scaffold(
+          backgroundColor: const Color(0xFF0A0A0C),
+          appBar: AppBar(
+            backgroundColor: const Color(0xFF141419),
+            foregroundColor: Colors.white,
+            title: const Text(
+              'غرفة الأخبار العالمية (14 قناة)',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
               ),
             ),
-          ],
+            bottom: TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              indicatorColor: const Color(0xFFD4AF37),
+              labelColor: const Color(0xFFD4AF37),
+              unselectedLabelColor: Colors.white70,
+              tabs: _channels.map((c) => Tab(text: c['name'])).toList(),
+            ),
+          ),
+          body: Column(
+            children: [
+              const NewsTicker(),
+              Expanded(
+                child: TabBarView(
+                  children: _channels
+                      .map((c) => NewsListView(feedUrl: c['url']!))
+                      .toList(),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -108,11 +152,7 @@ class _NewsTickerState extends State<NewsTicker> {
     _fetchHeadlines();
     _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
       if (!mounted || _headlines.isEmpty) return;
-      if (_currentPage < _headlines.length - 1) {
-        _currentPage++;
-      } else {
-        _currentPage = 0;
-      }
+      _currentPage = (_currentPage + 1) % _headlines.length;
       if (_pageController.hasClients) {
         _pageController.animateToPage(
           _currentPage,
@@ -129,9 +169,12 @@ class _NewsTickerState extends State<NewsTicker> {
         Uri.parse(
           'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9',
         ),
-      );
+        headers: const {'User-Agent': 'Mozilla/5.0 SalalahHub/1.0'},
+      ).timeout(const Duration(seconds: 10));
+
       if (response.statusCode == 200 && mounted) {
-        final document = xml.XmlDocument.parse(response.body);
+        final decoded = utf8.decode(response.bodyBytes, allowMalformed: true);
+        final document = xml.XmlDocument.parse(decoded);
         final items = document.findAllElements('item').take(10);
         final titles = items
             .map((node) => node.findElements('title').first.innerText.trim())
@@ -147,7 +190,7 @@ class _NewsTickerState extends State<NewsTicker> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _headlines = ['تعذر جلب الأخبار العاجلة حالياً.'];
+          _headlines = ['تابع أحدث الأخبار العاجلة من 14 قناة عالمية مباشرة.'];
         });
       }
     }
@@ -165,7 +208,7 @@ class _NewsTickerState extends State<NewsTicker> {
     return Container(
       height: 40,
       width: double.infinity,
-      color: Colors.red[900],
+      color: const Color(0xFF991B1B),
       child: Row(
         children: [
           const Padding(
@@ -188,7 +231,7 @@ class _NewsTickerState extends State<NewsTicker> {
                   alignment: Alignment.centerRight,
                   child: Text(
                     _headlines[index],
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    style: const TextStyle(color: Colors.white, fontSize: 13.5),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -220,10 +263,20 @@ class _NewsListViewState extends State<NewsListView> {
 
   Future<List<_NewsItem>> _fetchNews() async {
     try {
-      final response = await http.get(Uri.parse(widget.feedUrl));
-      if (response.statusCode == 200) {
-        final document = xml.XmlDocument.parse(response.body);
-        final items = document.findAllElements('item');
+      final response = await http.get(
+        Uri.parse(widget.feedUrl),
+        headers: const {
+          'User-Agent': 'Mozilla/5.0 SalalahHub/1.0',
+          'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+        },
+      ).timeout(const Duration(seconds: 12));
+
+      if (response.statusCode != 200) return [];
+      final decoded = utf8.decode(response.bodyBytes, allowMalformed: true);
+      final document = xml.XmlDocument.parse(decoded);
+
+      final items = document.findAllElements('item');
+      if (items.isNotEmpty) {
         return items
             .map(
               (node) => _NewsItem(
@@ -241,14 +294,37 @@ class _NewsListViewState extends State<NewsListView> {
             .where((item) => item.title.isNotEmpty && item.link.isNotEmpty)
             .toList();
       }
-      return [];
+
+      // دعم صيغة Atom (<entry>) لبعض القنوات العالمية
+      final entries = document.findAllElements('entry');
+      return entries
+          .map((node) {
+            final linkEl = node.findElements('link').isNotEmpty
+                ? node.findElements('link').first
+                : null;
+            final href = linkEl?.getAttribute('href')?.trim() ??
+                linkEl?.innerText.trim() ??
+                '';
+            return _NewsItem(
+              title: node.findElements('title').isNotEmpty
+                  ? node.findElements('title').first.innerText.trim()
+                  : '',
+              link: href,
+              date: node.findElements('updated').isNotEmpty
+                  ? node.findElements('updated').first.innerText.trim()
+                  : '',
+            );
+          })
+          .where((item) => item.title.isNotEmpty && item.link.isNotEmpty)
+          .toList();
     } catch (_) {
       return [];
     }
   }
 
   Future<void> _openArticle(String url) async {
-    final uri = Uri.parse(url);
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
         mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -269,10 +345,28 @@ class _NewsListViewState extends State<NewsListView> {
         }
         final newsList = snapshot.data ?? [];
         if (newsList.isEmpty) {
-          return const Center(
-            child: Text(
-              'لا توجد أخبار متاحة حالياً',
-              style: TextStyle(color: Colors.white70),
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'تعذر تحميل موجز هذه القناة حالياً',
+                  style: TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _newsFuture = _fetchNews();
+                    });
+                  },
+                  icon: const Icon(Icons.refresh, color: Color(0xFFD4AF37)),
+                  label: const Text(
+                    'إعادة المحاولة',
+                    style: TextStyle(color: Color(0xFFD4AF37)),
+                  ),
+                ),
+              ],
             ),
           );
         }
