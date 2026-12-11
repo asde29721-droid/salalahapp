@@ -33,12 +33,55 @@ jobs:
             flutter create --platforms=android --project-name salalahapp .
           fi
 
-      - name: Configure Android SDK 35 and required permissions
+      - name: Configure Android SDK 35, Firebase, and required permissions
         run: |
           python3 - <<'EOF'
+          import json
           import pathlib
           import re
+          import shutil
 
+          # 1) Copy google-services.json into android/app/ and extract package_name
+          gs_src = pathlib.Path("google-services.json")
+          gs_dst = pathlib.Path("android/app/google-services.json")
+          package_name = None
+
+          if gs_src.exists():
+              gs_dst.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(gs_src, gs_dst)
+              data = json.loads(gs_src.read_text(encoding="utf-8"))
+              clients = data.get("client", [])
+              if clients:
+                  package_name = (
+                      clients[0]
+                      .get("client_info", {})
+                      .get("android_client_info", {})
+                      .get("package_name")
+                  )
+              print(f"Configured google-services.json for package: {package_name}")
+
+          # 2) Register Google Services plugin in android/settings.gradle
+          for settings_path in [
+              pathlib.Path("android/settings.gradle"),
+              pathlib.Path("android/settings.gradle.kts"),
+          ]:
+              if settings_path.exists():
+                  st = settings_path.read_text(encoding="utf-8")
+                  if "com.google.gms.google-services" not in st:
+                      plugin_line = (
+                          '    id("com.google.gms.google-services") version "4.4.2" apply false'
+                          if settings_path.suffix == ".kts"
+                          else '    id "com.google.gms.google-services" version "4.4.2" apply false'
+                      )
+                      st = re.sub(
+                          r"(plugins\s*\{)",
+                          rf"\1\n{plugin_line}",
+                          st,
+                          count=1,
+                      )
+                      settings_path.write_text(st, encoding="utf-8")
+
+          # 3) Configure compileSdk, minSdk, applicationId, and apply Google Services plugin
           for gradle_path in [
               pathlib.Path("android/app/build.gradle"),
               pathlib.Path("android/app/build.gradle.kts"),
@@ -55,8 +98,27 @@ jobs:
                       r"\g<1>23",
                       text,
                   )
+                  if package_name:
+                      text = re.sub(
+                          r'(?m)^(\s*applicationId\b\s*=?\s*)["\'][^"\']+["\']',
+                          rf'\g<1>"{package_name}"',
+                          text,
+                      )
+                  if "com.google.gms.google-services" not in text:
+                      app_plugin = (
+                          '    id("com.google.gms.google-services")'
+                          if gradle_path.suffix == ".kts"
+                          else '    id "com.google.gms.google-services"'
+                      )
+                      text = re.sub(
+                          r"(plugins\s*\{)",
+                          rf"\1\n{app_plugin}",
+                          text,
+                          count=1,
+                      )
                   gradle_path.write_text(text, encoding="utf-8")
 
+          # 4) Ensure required Android permissions
           manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           if manifest_path.exists():
               xml = manifest_path.read_text(encoding="utf-8")
