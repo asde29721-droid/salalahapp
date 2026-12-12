@@ -3,7 +3,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/salalah_theme.dart';
+import '../../models/call_model.dart';
 import '../../models/message_model.dart';
+import '../../services/call_service.dart';
 import '../../services/chat_media_actions.dart';
 import '../../services/chat_service.dart';
 import '../../services/voice_recorder_service.dart';
@@ -14,6 +16,7 @@ import '../../widgets/chat/chat_messages_list.dart';
 import '../../widgets/chat/chat_room_app_bar.dart';
 import '../../widgets/chat/chat_room_bars.dart';
 import '../../widgets/chat/chat_room_dialogs.dart';
+import '../calls/call_screen.dart';
 import 'chat_room_actions.dart';
 
 class ChatRoomScreen extends StatefulWidget {
@@ -34,6 +37,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final TextEditingController _msgController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
   final ChatService _chatService = ChatService();
+  final CallService _callService = CallService();
   final VoiceRecorderService _voiceService = VoiceRecorderService();
   late final ChatMediaActions _mediaActions;
   late final ChatRoomActions _roomActions;
@@ -155,6 +159,33 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (mounted) setState(() => _selectedIds.clear());
   }
 
+  Future<void> _startCall(User currentUser, CallType type) async {
+    if (_isBlocked) {
+      _showNotice('يرجى رفع الحظر أولاً لإجراء مكالمة');
+      return;
+    }
+    try {
+      final callerName = (currentUser.displayName?.trim().isNotEmpty ?? false)
+          ? currentUser.displayName!.trim()
+          : (currentUser.email?.split('@').first ?? 'مستخدم');
+
+      final call = await _callService.startCall(
+        callerName: callerName,
+        receiverId: widget.receiverId,
+        receiverName: widget.receiverEmail,
+        type: type,
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => CallScreen(call: call, isIncoming: false),
+        ),
+      );
+    } catch (_) {
+      _showNotice('تعذر بدء المكالمة، أعد المحاولة');
+    }
+  }
+
   Future<void> _sendMessage(User currentUser) async {
     final msg = _msgController.text.trim();
     if (msg.isEmpty || _isSending) return;
@@ -231,7 +262,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         block: next,
       );
       if (mounted) setState(() => _isBlocked = next);
-      _showNotice(next ? 'تم الحظر' : 'تم إلغاء الحظر');
+      _showNotice(next ? 'تم الحظر' : 'تم رفع الحظر');
     } else if (action == 'clear') {
       if (await showClearChatConfirmDialog(context)) {
         await _chatService.clearChat(
@@ -284,9 +315,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             _searchQuery = '';
             _searchController.clear();
           }),
-          onVideoCallTap: () => _showNotice('خدمة مكالمات الفيديو قيد التفعيل'),
-          onVoiceCallTap: () =>
-              _showNotice('خدمة المكالمات الصوتية قيد التفعيل'),
+          onVideoCallTap: () => _startCall(currentUser, CallType.video),
+          onVoiceCallTap: () => _startCall(currentUser, CallType.audio),
           onMenuAction: (action) => _handleMenuAction(action, currentUser),
         ),
         body: Column(
