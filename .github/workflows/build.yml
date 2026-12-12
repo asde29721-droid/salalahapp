@@ -33,32 +33,43 @@ jobs:
             flutter create --platforms=android --project-name salalahapp .
           fi
 
-      - name: Configure Android SDK 35, Firebase, and required permissions
+      - name: Configure Android SDK 35, Firebase from Secret, and required permissions
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           python3 - <<'EOF'
           import json
+          import os
           import pathlib
           import re
           import shutil
 
-          # 1) Copy google-services.json into android/app/ and extract package_name
+          # 1) Load google-services.json from GitHub Secret (or local fallback)
+          gs_secret = os.environ.get("GOOGLE_SERVICES_JSON", "").strip()
           gs_src = pathlib.Path("google-services.json")
           gs_dst = pathlib.Path("android/app/google-services.json")
           package_name = None
 
-          if gs_src.exists():
+          if gs_secret:
+              gs_dst.parent.mkdir(parents=True, exist_ok=True)
+              gs_dst.write_text(gs_secret, encoding="utf-8")
+              data = json.loads(gs_secret)
+          elif gs_src.exists():
               gs_dst.parent.mkdir(parents=True, exist_ok=True)
               shutil.copy2(gs_src, gs_dst)
               data = json.loads(gs_src.read_text(encoding="utf-8"))
-              clients = data.get("client", [])
-              if clients:
-                  package_name = (
-                      clients[0]
-                      .get("client_info", {})
-                      .get("android_client_info", {})
-                      .get("package_name")
-                  )
-              print(f"Configured google-services.json for package: {package_name}")
+          else:
+              data = {}
+
+          clients = data.get("client", [])
+          if clients:
+              package_name = (
+                  clients[0]
+                  .get("client_info", {})
+                  .get("android_client_info", {})
+                  .get("package_name")
+              )
+          print(f"Configured google-services.json for package: {package_name}")
 
           # 2) Register Google Services plugin in android/settings.gradle
           for settings_path in [
