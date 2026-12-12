@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:salalahapp/core/phone_utils.dart';
+import 'package:salalahapp/screens/portal/auth_dialogs.dart';
 import 'package:salalahapp/screens/public_hub/public_hub_screens.dart';
 import 'package:salalahapp/services/auth_service.dart';
 
@@ -19,6 +21,8 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
   bool _isLoginMode = true;
   bool _isLoading = false;
   bool _obscurePassword = true;
+  String _selectedCountryCode = PhoneUtils.defaultCountryCode;
+  String _selectedCountryFlag = PhoneUtils.defaultCountryFlag;
 
   @override
   void dispose() {
@@ -54,9 +58,15 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
       _showMsg('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
       return;
     }
-    if (!_isLoginMode && name.isEmpty) {
-      _showMsg('يرجى إدخال الاسم الكامل.');
-      return;
+    if (!_isLoginMode) {
+      if (name.isEmpty) {
+        _showMsg('يرجى إدخال الاسم الكامل.');
+        return;
+      }
+      if (phone.isEmpty || phone.replaceAll(RegExp(r'[^\d]'), '').length < 7) {
+        _showMsg('يرجى إدخال رقم جوال صحيح (إجباري لمزامنة جهات الاتصال).');
+        return;
+      }
     }
 
     setState(() => _isLoading = true);
@@ -70,6 +80,7 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
           : await _authService.signUp(
               name: name,
               phone: phone,
+              countryCode: _selectedCountryCode,
               email: email,
               password: password,
               isArabic: true,
@@ -79,8 +90,26 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
         _showMsg(result.message ?? 'تعذر إتمام العملية.');
       } else if (result.needsVerification) {
         _showMsg(
-          'تم إنشاء الحساب بنجاح. يرجى تأكيد بريدك الإلكتروني من الرابط المرسل.',
+          'تم إنشاء الحساب بنجاح. يرجى تفعيل بريدك الإلكتروني من الرابط المرسل.',
           isError: false,
+        );
+        setState(() => _isLoginMode = true);
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    setState(() => _isLoading = true);
+    try {
+      final result = await _authService.signInWithGoogle(isArabic: true);
+      if (!result.success) {
+        _showMsg(result.message ?? 'تعذر تسجيل الدخول بحساب جوجل.');
+      } else if (result.needsPhoneNumber && mounted) {
+        await AuthDialogs.showMandatoryPhoneDialog(
+          context: context,
+          onMessage: _showMsg,
         );
       }
     } finally {
@@ -179,9 +208,11 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
                               icon: Icons.person_outline,
                             ),
                             const SizedBox(height: 12),
+                            _buildCountrySelector(),
+                            const SizedBox(height: 12),
                             _buildField(
                               controller: _phoneCtrl,
-                              label: 'رقم الجوال',
+                              label: 'رقم الجوال (إجباري)',
                               icon: Icons.phone_outlined,
                               keyboardType: TextInputType.phone,
                             ),
@@ -228,7 +259,37 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 20),
+                          if (_isLoginMode) ...[
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton(
+                                onPressed: _isLoading
+                                    ? null
+                                    : () =>
+                                        AuthDialogs.showForgotPasswordDialog(
+                                          context: context,
+                                          initialEmail: _emailCtrl.text,
+                                          onMessage: _showMsg,
+                                        ),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 4,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'نسيت كلمة المرور؟',
+                                  style: TextStyle(
+                                    color: Color(0xFFD4AF37),
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ] else
+                            const SizedBox(height: 18),
+                          const SizedBox(height: 8),
                           ElevatedButton(
                             onPressed: _isLoading ? null : _submit,
                             style: ElevatedButton.styleFrom(
@@ -249,25 +310,82 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
                                     ),
                                   )
                                 : Text(
-                                    _isLoginMode ? 'دخول آمن' : 'إنشاء الحساب',
+                                    _isLoginMode
+                                        ? 'تسجيل الدخول'
+                                        : 'إنشاء حساب',
                                     style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                           ),
-                          const SizedBox(height: 12),
-                          TextButton(
-                            onPressed: () {
-                              setState(() => _isLoginMode = !_isLoginMode);
-                            },
-                            child: Text(
-                              _isLoginMode
-                                  ? 'ليس لديك حساب؟ أنشئ حساباً جديداً'
-                                  : 'لديك حساب بالفعل؟ سجّل الدخول',
-                              style: const TextStyle(
+                          const SizedBox(height: 10),
+                          OutlinedButton(
+                            onPressed: _isLoading
+                                ? null
+                                : () {
+                                    setState(
+                                      () => _isLoginMode = !_isLoginMode,
+                                    );
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFD4AF37),
+                              side: const BorderSide(
                                 color: Color(0xFFD4AF37),
-                                fontSize: 13,
+                                width: 1.2,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: Text(
+                              _isLoginMode ? 'إنشاء حساب' : 'تسجيل الدخول',
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          const Row(
+                            children: [
+                              Expanded(child: Divider(color: Colors.white12)),
+                              Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 10),
+                                child: Text(
+                                  'أو',
+                                  style: TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                              Expanded(child: Divider(color: Colors.white12)),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          OutlinedButton.icon(
+                            onPressed: _isLoading ? null : _handleGoogleSignIn,
+                            icon: const Icon(
+                              Icons.g_mobiledata_rounded,
+                              size: 28,
+                              color: Colors.white,
+                            ),
+                            label: const Text(
+                              'تسجيل الدخول بحساب جوجل',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1C222D),
+                              side: const BorderSide(color: Colors.white24),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
                             ),
                           ),
@@ -279,6 +397,56 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCountrySelector() {
+    return InkWell(
+      onTap: () {
+        PhoneUtils.openCountryPicker(
+          context: context,
+          onSelected: (code, flag) {
+            setState(() {
+              _selectedCountryCode = code;
+              _selectedCountryFlag = flag;
+            });
+          },
+        );
+      },
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0E1218),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Row(
+          children: [
+            Text(_selectedCountryFlag, style: const TextStyle(fontSize: 22)),
+            const SizedBox(width: 10),
+            Text(
+              _selectedCountryCode,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const Spacer(),
+            const Text(
+              'اختر الدولة',
+              style: TextStyle(color: Color(0xFFD4AF37), fontSize: 12.5),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.keyboard_arrow_down,
+              color: Color(0xFFD4AF37),
+            ),
+          ],
         ),
       ),
     );
