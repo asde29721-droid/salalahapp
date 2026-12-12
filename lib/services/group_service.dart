@@ -12,8 +12,7 @@ class GroupService {
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
 
-  CollectionReference> get _groupsRef =>
-      _firestore.collection('groups');
+  CollectionReference get _groupsRef => _firestore.collection('groups');
 
   String? get currentUid => _auth.currentUser?.uid;
 
@@ -67,8 +66,9 @@ class GroupService {
     }
 
     final allMembers = <String>{user.uid, ...memberIds}.toList();
-    final creatorName =
-        (user.displayName?.trim().isNotEmpty == true) ? user.displayName!.trim() : 'المشرف';
+    final creatorName = (user.displayName?.trim().isNotEmpty == true)
+        ? user.displayName!.trim()
+        : 'المشرف';
 
     final docRef = _groupsRef.doc();
     final initialText = isCommunity
@@ -171,7 +171,11 @@ class GroupService {
   }
 
   /// ترقية عضو إلى مشرف أو إلغاء إشرافه
-  Future<void> setAdminRole(String groupId, String memberUid, bool isAdmin) async {
+  Future<void> setAdminRole(
+    String groupId,
+    String memberUid,
+    bool isAdmin,
+  ) async {
     await _groupsRef.doc(groupId).update({
       'admins': isAdmin
           ? FieldValue.arrayUnion([memberUid])
@@ -179,7 +183,7 @@ class GroupService {
     });
   }
 
-  /// تبديل وضع "المشرفون فقط يمكنهم الإرسال" (مثل قنوات وإعلانات واتساب)
+  /// تبديل وضع "المشرفون فقط يمكنهم الإرسال"
   Future<void> toggleOnlyAdminsCanSend(String groupId, bool value) async {
     await _groupsRef.doc(groupId).update({
       'onlyAdminsCanSend': value,
