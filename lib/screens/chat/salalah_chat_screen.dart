@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/theme/salalah_theme.dart';
+import '../../models/call_model.dart';
+import '../../services/call_service.dart';
 import '../../widgets/chat/chats_tab_view.dart';
 import '../../widgets/chat/salalah_special_bar.dart';
+import '../calls/call_screen.dart';
+import '../calls/calls_tab_view.dart';
 import 'chat_settings_screen.dart';
 
 class SalalahChatScreen extends StatefulWidget {
@@ -29,10 +34,23 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   late final WebViewController _youtubeController;
 
+  final CallService _callService = CallService();
+  StreamSubscription<CallModel?>? _incomingCallSub;
+  String? _activeIncomingCallId;
+
   String get _activeUserId {
     final passed = widget.currentUserId?.trim() ?? '';
     if (passed.isNotEmpty) return passed;
     return FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+  }
+
+  String get _activeUserName {
+    final passed = widget.currentUserName?.trim() ?? '';
+    if (passed.isNotEmpty) return passed;
+    final displayName =
+        FirebaseAuth.instance.currentUser?.displayName?.trim() ?? '';
+    if (displayName.isNotEmpty) return displayName;
+    return 'مستخدم صلالة';
   }
 
   @override
@@ -41,10 +59,30 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
     _youtubeController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..loadRequest(Uri.parse(_youtubeMobileUrl));
+    _listenForIncomingCalls();
+  }
+
+  void _listenForIncomingCalls() {
+    _incomingCallSub = _callService.watchIncomingCall().listen((incomingCall) {
+      if (!mounted || incomingCall == null) return;
+      if (_activeIncomingCallId == incomingCall.callId) return;
+
+      _activeIncomingCallId = incomingCall.callId;
+      Navigator.of(context)
+          .push(
+        MaterialPageRoute(
+          builder: (_) => CallScreen(call: incomingCall, isIncoming: true),
+        ),
+      )
+          .then((_) {
+        _activeIncomingCallId = null;
+      });
+    });
   }
 
   @override
   void dispose() {
+    _incomingCallSub?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -116,11 +154,7 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
       );
     }
     if (_selectedNavIndex == 3) {
-      return _buildTabPlaceholder(
-        Icons.call_rounded,
-        'المكالمات',
-        'سجل المكالمات الصوتية والمرئية قيد التفعيل',
-      );
+      return CallsTabView(currentUserName: _activeUserName);
     }
     return ChatsTabView(
       activeUserId: _activeUserId,
