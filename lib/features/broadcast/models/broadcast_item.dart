@@ -106,10 +106,10 @@ class BroadcastItem {
     required this.createdAt,
   });
 
-  factory BroadcastItem.fromFirestore(
-    DocumentSnapshot> doc,
-  ) {
-    final Map<String, dynamic> data = doc.data() ?? <String, dynamic>{};
+  factory BroadcastItem.fromFirestore(DocumentSnapshot doc) {
+    final Object? rawData = doc.data();
+    final Map<String, dynamic> data =
+        rawData is Map<String, dynamic> ? rawData : <String, dynamic>{};
     final dynamic rawTimestamp = data['createdAt'];
     final DateTime parsedDate = rawTimestamp is Timestamp
         ? rawTimestamp.toDate()
