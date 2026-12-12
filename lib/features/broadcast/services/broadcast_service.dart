@@ -3,6 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/broadcast_item.dart';
 
+typedef BroadcastList = List<BroadcastItem>;
+
 class BroadcastService {
   BroadcastService._();
   static final BroadcastService instance = BroadcastService._();
@@ -17,7 +19,7 @@ class BroadcastService {
     '+967779177577',
   };
 
-  CollectionReference> get _collection =>
+  CollectionReference get _collection =>
       FirebaseFirestore.instance.collection(collectionName);
 
   String _normalizePhone(String? raw) {
@@ -41,52 +43,46 @@ class BroadcastService {
         .map((User? user) => isAuthorizedPublisher(user));
   }
 
-  StreamTransformer<QuerySnapshot>, List<BroadcastItem>>
-      _safeListTransformer() {
-    return StreamTransformer<QuerySnapshot>,
-        List<BroadcastItem>>.fromHandlers(
-      handleData: (
-        QuerySnapshot> snapshot,
-        EventSink<List<BroadcastItem>> sink,
-      ) {
-        final List<BroadcastItem> items = snapshot.docs
-            .map(
-              (QueryDocumentSnapshot> doc) =>
-                  BroadcastItem.fromFirestore(doc),
-            )
+  Stream<BroadcastList> _mapSafeStream(Stream<QuerySnapshot> source) {
+    final transformer =
+        StreamTransformer<QuerySnapshot, BroadcastList>.fromHandlers(
+      handleData: (QuerySnapshot snapshot, EventSink<BroadcastList> sink) {
+        final BroadcastList items = snapshot.docs
+            .map((QueryDocumentSnapshot doc) => BroadcastItem.fromFirestore(doc))
             .toList();
         sink.add(items);
       },
       handleError: (
         Object error,
         StackTrace stackTrace,
-        EventSink<List<BroadcastItem>> sink,
+        EventSink<BroadcastList> sink,
       ) {
         sink.add(const <BroadcastItem>[]);
       },
     );
+    return source.transform(transformer);
   }
 
   /// بث الإعلانات النشطة للعرض في الشريط العلوي للبوابات
-  Stream<List<BroadcastItem>> watchActiveBroadcasts() {
-    return _collection
+  Stream<BroadcastList> watchActiveBroadcasts() {
+    final Stream<QuerySnapshot> queryStream = _collection
         .where('isActive', isEqualTo: true)
         .orderBy('createdAt', descending: true)
         .limit(20)
-        .snapshots()
-        .transform(_safeListTransformer());
+        .snapshots();
+    return _mapSafeStream(queryStream);
   }
 
   /// بث جميع الإعلانات (النشطة والموقفة) للوحة الإدارة فقط
-  Stream<List<BroadcastItem>> watchAllBroadcastsForAdmin() {
+  Stream<BroadcastList> watchAllBroadcastsForAdmin() {
     if (!isAuthorizedPublisher()) {
-      return Stream<List<BroadcastItem>>.value(const <BroadcastItem>[]);
+      return Stream<BroadcastList>.value(const <BroadcastItem>[]);
     }
-    return _collection
+    final Stream<QuerySnapshot> queryStream = _collection
         .orderBy('createdAt', descending: true)
         .limit(50)
-        .snapshots()
-        .transform(_safeListTransformer());
+        .snapshots();
+    return _mapSafeStream(queryStream);
   }
 
   void _ensureAuthorized() {
