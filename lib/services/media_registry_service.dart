@@ -1,7 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// خدمة سحابية خفيفة لقراءة تحديثات روابط الأخبار والإذاعات من Firestore
-/// إذا لم يوجد تحديث سحابي أو انقطع الإنترنت تُستخدم الروابط المدمجة تلقائياً
 class MediaRegistryService {
   MediaRegistryService._();
   static final MediaRegistryService instance = MediaRegistryService._();
@@ -12,9 +10,11 @@ class MediaRegistryService {
   final Map<String, Map<String, List<String>>> _cache = {};
 
   Future>> _fetchOverrides(String docId) async {
-    if (_cache.containsKey(docId)) {
-      return _cache[docId]!;
+    final cached = _cache[docId];
+    if (cached != null) {
+      return cached;
     }
+
     try {
       final snap = await FirebaseFirestore.instance
           .collection(_collection)
@@ -37,8 +37,10 @@ class MediaRegistryService {
       data.forEach((key, value) {
         if (value is List) {
           final urls = value
-              .map((e) => e.toString().trim())
-              .where((u) => u.startsWith('http://') || u.startsWith('https://'))
+              .map((item) => item.toString().trim())
+              .where(
+                (url) => url.startsWith('http://') || url.startsWith('https://'),
+              )
               .toList();
           if (urls.isNotEmpty) {
             parsed[key] = urls;
@@ -53,7 +55,6 @@ class MediaRegistryService {
     }
   }
 
-  /// دمج الروابط السحابية (إن وُجدت) قبل الروابط المدمجة مع منع التكرار
   Future<List<String>> resolveUrls({
     required String docId,
     required String channelId,
