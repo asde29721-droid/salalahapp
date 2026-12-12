@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 
 class AuthResult {
@@ -7,11 +8,13 @@ class AuthResult {
     required this.success,
     this.message,
     this.needsVerification = false,
+    this.needsPhoneNumber = false,
   });
 
   final bool success;
   final String? message;
   final bool needsVerification;
+  final bool needsPhoneNumber;
 }
 
 class UserAccessProfile {
@@ -36,6 +39,41 @@ class AuthService {
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final GoogleSignIn _googleSignIn = GoogleSignIn();
+
+  /// توحيد رقم الجوال إلى الصيغة الدولية (E.164) لضمان دقة مزامنة جهات الاتصال
+  static String normalizePhone(
+    String rawPhone, {
+    String countryCode = '+967',
+  }) {
+    String cleaned = rawPhone.replaceAll(RegExp(r'[^\d+]'), '');
+    if (cleaned.isEmpty) return '';
+
+    if (cleaned.startsWith('00')) {
+      cleaned = '+${cleaned.substring(2)}';
+    } else if (!cleaned.startsWith('+')) {
+      while (cleaned.startsWith('0')) {
+        cleaned = cleaned.substring(1);
+      }
+      final cleanCode = countryCode.startsWith('+') ? countryCode : '+$countryCode';
+      cleaned = '$cleanCode$cleaned';
+    }
+    return cleaned;
+  }
+
+  Future<bool> _isPhoneTaken(String normalizedPhone, {String? excludeUid}) async {
+    final query = await _firestore
+        .collection('users')
+        .where('phoneNormalized', isEqualTo: normalizedPhone)
+        .limit(2)
+        .get();
+    for (final doc in query.docs) {
+      if (excludeUid == null || doc.id != excludeUid) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   Future<AuthResult> signIn({
     required String email,
@@ -62,7 +100,7 @@ class AuthService {
           success: false,
           needsVerification: true,
           message: isArabic
-              ? 'يرجى تأكيد حسابك من الرابط المرسل لبريدك الإلكتروني.'
+              ? 'يرجى تأكيد حسابك من الرابط المرسل إلى بريدك الإلكتروني.'
               : 'Please verify your email via the link sent to your inbox.',
         );
       }
@@ -84,8 +122,29 @@ class AuthService {
     required String email,
     required String password,
     required bool isArabic,
+    String countryCode = '+967',
   }) async {
     try {
+      final String normalizedPhone =
+          normalizePhone(phone, countryCode: countryCode);
+      if (normalizedPhone.length < 9) {
+        return AuthResult(
+          success: false,
+          message: isArabic
+              ? 'يرجى إدخال رقم جوال صحيح.'
+              : 'Please enter a valid phone number.',
+        );
+      }
+
+      if (await _isPhoneTaken(normalizedPhone)) {
+        return AuthResult(
+          success: false,
+          message: isArabic
+              ? 'رقم الجوال مسجل مسبقاً بحساب آخر.'
+              : 'This phone number is already registered.',
+        );
+      }
+
       final UserCredential credential =
           await _auth.createUserWithEmailAndPassword(
         email: email.trim(),
@@ -107,7 +166,8 @@ class AuthService {
         'uid': user.uid,
         'name': cleanName,
         'email': email.trim(),
-        'phone': phone.trim(),
+        'phone': normalizedPhone,
+        'phoneNormalized': normalizedPhone,
         'role': 'owner',
         'companyId': user.uid,
         'createdAt': FieldValue.serverTimestamp(),
@@ -135,6 +195,133 @@ class AuthService {
     }
   }
 
+  Future<AuthResult> signInWithGoogle({required bool isArabic}) async {
+    try {
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      if (googleUser == null) {
+        return AuthResult(
+          success: false,
+          message: isArabic
+              ? 'تم إلغاء تسجيل الدخول بحساب جوجل.'
+              : 'Google sign-in was cancelled.',
+        );
+      }
+
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
+      final AuthCredential credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      final UserCredential userCred =
+          await _auth.signInWithCredential(credential);
+      final User? user = userCred.user;
+      if (user == null) {
+        return AuthResult(
+          success: false,
+          message: isArabic
+              ? 'تعذر تسجيل الدخول بحساب جوجل.'
+              : 'Google sign-in failed.',
+        );
+      }
+
+      final userRef = _firestore.collection('users').doc(user.uid);
+      final userDoc = await userRef.get();
+      final String cleanName = _resolveFallbackName(user);
+
+      if (!userDoc.exists) {
+        await userRef.set({
+          'uid': user.uid,
+          'name': cleanName,
+          'email': (user.email ?? '').trim(),
+          'phone': '',
+          'phoneNormalized': '',
+          'role': 'owner',
+          'companyId': user.uid,
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+
+        await _firestore.collection('companies').doc(user.uid).set({
+          'companyId': user.uid,
+          'companyName':
+              isArabic ? 'شركة $cleanName' : "$cleanName's Company",
+          'ownerId': user.uid,
+          'createdAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+
+        return const AuthResult(success: true, needsPhoneNumber: true);
+      }
+
+      final data = userDoc.data();
+      final existingPhone =
+          (data?['phoneNormalized'] as String?)?.trim() ?? '';
+      return AuthResult(
+        success: true,
+        needsPhoneNumber: existingPhone.isEmpty,
+      );
+    } on FirebaseAuthException catch (e) {
+      return AuthResult(
+        success: false,
+        message: _mapAuthError(e.code, isArabic),
+      );
+    } catch (e) {
+      return AuthResult(
+        success: false,
+        message: isArabic
+            ? 'تعذر الاتصال بحساب جوجل. تأكد من تفعيل Google في Firebase.'
+            : 'Google sign-in error: $e',
+      );
+    }
+  }
+
+  Future<AuthResult> linkPhoneNumber({
+    required String phone,
+    required String countryCode,
+    required bool isArabic,
+  }) async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        return AuthResult(
+          success: false,
+          message: isArabic ? 'يرجى تسجيل الدخول أولاً.' : 'Please sign in first.',
+        );
+      }
+
+      final String normalizedPhone =
+          normalizePhone(phone, countryCode: countryCode);
+      if (normalizedPhone.length < 9) {
+        return AuthResult(
+          success: false,
+          message: isArabic
+              ? 'يرجى إدخال رقم جوال صحيح.'
+              : 'Please enter a valid phone number.',
+        );
+      }
+
+      if (await _isPhoneTaken(normalizedPhone, excludeUid: user.uid)) {
+        return AuthResult(
+          success: false,
+          message: isArabic
+              ? 'رقم الجوال مسجل مسبقاً بحساب آخر.'
+              : 'This phone number is already registered.',
+        );
+      }
+
+      await _firestore.collection('users').doc(user.uid).set({
+        'phone': normalizedPhone,
+        'phoneNormalized': normalizedPhone,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      return const AuthResult(success: true);
+    } catch (e) {
+      return AuthResult(success: false, message: e.toString());
+    }
+  }
+
   Future<AuthResult> sendPasswordReset({
     required String email,
     required bool isArabic,
@@ -156,13 +343,16 @@ class AuthService {
       return AuthResult(
         success: false,
         message: isArabic
-            ? 'فشل إرسال الرابط، تحقق من البريد المدخل.'
+            ? 'فشل إرسال الرابط، تحقق من البريد الإلكتروني المدخل.'
             : 'Failed to send reset link.',
       );
     }
   }
 
   Future<void> signOut() async {
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {}
     await _auth.signOut();
   }
 
