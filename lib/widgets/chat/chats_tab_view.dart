@@ -6,6 +6,7 @@ import '../../screens/chat/chat_room_screen.dart';
 import '../../screens/groups/create_group_screen.dart';
 import '../../screens/groups/group_chat_screen.dart';
 import '../../screens/groups/groups_hub_screen.dart';
+import '../../services/contacts_sync_service.dart';
 import '../../services/group_service.dart';
 
 class ChatsTabView extends StatelessWidget {
@@ -316,9 +317,19 @@ class ChatsTabView extends StatelessWidget {
         final users = docs.where((doc) {
           if (doc.id == activeUserId) return false;
           final data = doc.data() as Map<String, dynamic>?;
-          final name = (data?['name'] as String?)?.toLowerCase() ?? '';
-          final email = (data?['email'] as String?)?.toLowerCase() ?? '';
-          return q.isEmpty || name.contains(q) || email.contains(q);
+          final remoteName = (data?['name'] as String?)?.trim() ?? '';
+          final email = (data?['email'] as String?)?.trim() ?? '';
+          final phone = (data?['phoneNormalized'] as String?)?.trim() ?? '';
+          final localOrRemoteName =
+              ContactsSyncService.instance.resolveDisplayName(
+            uid: doc.id,
+            fallbackName: remoteName,
+          );
+          return q.isEmpty ||
+              localOrRemoteName.toLowerCase().contains(q) ||
+              remoteName.toLowerCase().contains(q) ||
+              email.toLowerCase().contains(q) ||
+              phone.toLowerCase().contains(q);
         }).toList();
 
         if (users.isEmpty) {
@@ -341,11 +352,16 @@ class ChatsTabView extends StatelessWidget {
           itemBuilder: (context, index) {
             final userDoc = users[index];
             final data = userDoc.data() as Map<String, dynamic>?;
-            final name = (data?['name'] as String?)?.trim() ?? '';
+            final remoteName = (data?['name'] as String?)?.trim() ?? '';
             final email = (data?['email'] as String?)?.trim() ?? '';
-            final title = name.isNotEmpty
-                ? name
+            final phone = (data?['phoneNormalized'] as String?)?.trim() ?? '';
+            final fallbackTitle = remoteName.isNotEmpty
+                ? remoteName
                 : (email.isNotEmpty ? email : 'مستخدم صلالة');
+            final title = ContactsSyncService.instance.resolveDisplayName(
+              uid: userDoc.id,
+              fallbackName: fallbackTitle,
+            );
             final initial = title.isNotEmpty ? title[0].toUpperCase() : '?';
 
             return ListTile(
@@ -374,7 +390,11 @@ class ChatsTabView extends StatelessWidget {
                 ),
               ),
               subtitle: Text(
-                email.isNotEmpty ? email : 'اضغط لبدء الدردشة',
+                phone.isNotEmpty
+                    ? phone
+                    : (email.isNotEmpty ? email : 'اضغط لبدء الدردشة'),
+                textDirection: phone.isNotEmpty ? TextDirection.ltr : null,
+                textAlign: TextAlign.right,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
