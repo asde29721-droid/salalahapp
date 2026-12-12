@@ -5,11 +5,13 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/theme/salalah_theme.dart';
 import '../../models/call_model.dart';
 import '../../services/call_service.dart';
+import '../../services/contacts_sync_service.dart';
 import '../../widgets/chat/chats_tab_view.dart';
 import '../../widgets/chat/salalah_special_bar.dart';
 import '../calls/call_screen.dart';
 import '../calls/calls_tab_view.dart';
 import 'chat_settings_screen.dart';
+import 'select_contact_screen.dart';
 
 class SalalahChatScreen extends StatefulWidget {
   final String? currentUserId;
@@ -60,6 +62,16 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..loadRequest(Uri.parse(_youtubeMobileUrl));
     _listenForIncomingCalls();
+    _syncDeviceContacts();
+  }
+
+  Future<void> _syncDeviceContacts() async {
+    try {
+      await ContactsSyncService.instance.syncContacts();
+      if (mounted) setState(() {});
+    } catch (_) {
+      // تجاهل أخطاء الأذونات بصمت عند التشغيل الأول
+    }
   }
 
   void _listenForIncomingCalls() {
@@ -243,7 +255,15 @@ class _SalalahChatScreenState extends State<SalalahChatScreen> {
             ? FloatingActionButton(
                 backgroundColor: SalalahTheme.waGreenBright,
                 tooltip: 'دردشة جديدة',
-                onPressed: () => setState(() {}),
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const SelectContactScreen(),
+                    ),
+                  );
+                  if (mounted) setState(() {});
+                },
                 child: const Icon(Icons.chat_rounded, color: Colors.black),
               )
             : null,
