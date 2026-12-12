@@ -1,28 +1,8 @@
-import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:xml/xml.dart' as xml;
-
-class _NewsChannel {
-  final String name;
-  final String url;
-
-  const _NewsChannel(this.name, this.url);
-}
-
-class _NewsItem {
-  final String title;
-  final String link;
-  final String date;
-
-  const _NewsItem({
-    required this.title,
-    required this.link,
-    required this.date,
-  });
-}
+import '../../models/news_models.dart';
+import '../../services/news_feed_service.dart';
 
 class NewsScreen extends StatefulWidget {
   const NewsScreen({super.key});
@@ -32,378 +12,303 @@ class NewsScreen extends StatefulWidget {
 }
 
 class _NewsScreenState extends State<NewsScreen> {
-  // 14 قناة إخبارية: القنوات العربية أولاً (من اليمين) تليها القنوات الإنجليزية
-  static const _channels = [
-    // --- القنوات العربية (8 قنوات) ---
-    _NewsChannel(
-      'الجزيرة',
-      'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9',
-    ),
-    _NewsChannel(
-      'العربية',
-      'https://www.alarabiya.net/.mrss/ar.xml',
-    ),
-    _NewsChannel(
-      'القاهرة الإخبارية',
-      'https://www.youm7.com/rss/SectionRss?SectionID=65',
-    ),
-    _NewsChannel(
-      'الجزيرة مباشر',
-      'https://mubasher.aljazeera.net/rss.xml',
-    ),
-    _NewsChannel(
-      'BBC عربي',
-      'https://feeds.bbci.co.uk/arabic/rss.xml',
-    ),
-    _NewsChannel(
-      'سكاي نيوز عربية',
-      'https://www.skynewsarabia.com/web/rss/2/rss.xml',
-    ),
-    _NewsChannel(
-      'فرانس 24 عربي',
-      'https://www.france24.com/ar/rss',
-    ),
-    _NewsChannel(
-      'RT عربي',
-      'https://arabic.rt.com/rss/',
-    ),
-    // --- القنوات الإنجليزية (6 قنوات) ---
-    _NewsChannel(
-      'Al Jazeera',
-      'https://www.aljazeera.com/xml/rss/all.xml',
-    ),
-    _NewsChannel(
-      'BBC News',
-      'https://feeds.bbci.co.uk/news/rss.xml',
-    ),
-    _NewsChannel(
-      'CNN',
-      'https://rss.cnn.com/rss/edition.rss',
-    ),
-    _NewsChannel(
-      'Sky News',
-      'https://feeds.skynews.com/feeds/rss/world.xml',
-    ),
-    _NewsChannel(
-      'France 24',
-      'https://www.france24.com/en/rss',
-    ),
-    _NewsChannel(
-      'DW News',
-      'https://rss.dw.com/rdf/rss-en-all',
-    ),
-  ];
+  static const Color _bgDark = Color(0xFF0A0E17);
+  static const Color _cardDark = Color(0xFF131A29);
+  static const Color _gold = Color(0xFFD4AF37);
+  static const Color _emerald = Color(0xFF10B981);
+
+  final List<NewsChannel> _channels = NewsFeedService.channels;
+  late NewsChannel _selectedChannel;
+
+  List<NewsItem> _items = <NewsItem>[];
+  List<String> _breakingHeadlines = <String>[];
+  bool _isLoading = true;
+  bool _usedFallback = false;
+  int _loadToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedChannel = _channels.first;
+    _loadInitialData();
+  }
+
+  Future<void> _loadInitialData() async {
+    await Future.wait(<Future<void>>[
+      _loadChannel(_selectedChannel),
+      _loadBreaking(),
+    ]);
+  }
+
+  Future<void> _loadBreaking() async {
+    final List<String> headlines =
+        await NewsFeedService.instance.fetchBreakingHeadlines();
+    if (!mounted) return;
+    setState(() {
+      _breakingHeadlines = headlines;
+    });
+  }
+
+  Future<void> _loadChannel(NewsChannel channel) async {
+    final int token = ++_loadToken;
+    setState(() {
+      _selectedChannel = channel;
+      _isLoading = true;
+      _usedFallback = false;
+    });
+
+    final NewsFeedResult result =
+        await NewsFeedService.instance.fetchChannelFeed(channel);
+
+    if (!mounted || token != _loadToken) return;
+    setState(() {
+      _items = result.items;
+      _usedFallback = result.usedFallback;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _openArticle(String url) async {
+    if (url.isEmpty) return;
+    final Uri? uri = Uri.tryParse(url);
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: DefaultTabController(
-        length: _channels.length,
-        child: Scaffold(
-          backgroundColor: const Color(0xFF0A0A0C),
-          appBar: AppBar(
-            backgroundColor: const Color(0xFF141419),
-            foregroundColor: Colors.white,
-            title: const Text(
-              'غرفة الأخبار العالمية (14 قناة)',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
-            ),
-            bottom: TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              indicatorColor: const Color(0xFFD4AF37),
-              labelColor: const Color(0xFFD4AF37),
-              unselectedLabelColor: Colors.white70,
-              tabs: _channels.map((c) => Tab(text: c.name)).toList(),
+      child: Scaffold(
+        backgroundColor: _bgDark,
+        appBar: AppBar(
+          backgroundColor: _cardDark,
+          elevation: 0,
+          title: Text(
+            'غرفة الأخبار العالمية',
+            style: GoogleFonts.cairo(
+              color: _gold,
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
             ),
           ),
-          body: Column(
-            children: [
-              const NewsTicker(),
-              Expanded(
-                child: TabBarView(
-                  children: _channels
-                      .map((c) => NewsListView(feedUrl: c.url))
-                      .toList(),
-                ),
+          actions: <Widget>[
+            IconButton(
+              icon: const Icon(Icons.refresh, color: _gold),
+              onPressed: () => _loadChannel(_selectedChannel),
+              tooltip: 'تحديث',
+            ),
+          ],
+        ),
+        body: Column(
+          children: <Widget>[
+            if (_breakingHeadlines.isNotEmpty) _buildBreakingBar(),
+            _buildChannelsBar(),
+            if (_usedFallback && !_isLoading) _buildFallbackBanner(),
+            Expanded(
+              child: RefreshIndicator(
+                color: _gold,
+                backgroundColor: _cardDark,
+                onRefresh: () => _loadChannel(_selectedChannel),
+                child: _buildBody(),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
-}
 
-class NewsTicker extends StatefulWidget {
-  const NewsTicker({super.key});
-  @override
-  State<NewsTicker> createState() => _NewsTickerState();
-}
-
-class _NewsTickerState extends State<NewsTicker> {
-  final PageController _pageController = PageController();
-  int _currentPage = 0;
-  Timer? _timer;
-  List<String> _headlines = ['جاري تحميل الأخبار العاجلة...'];
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchHeadlines();
-    _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (!mounted || _headlines.isEmpty) return;
-      _currentPage = (_currentPage + 1) % _headlines.length;
-      if (_pageController.hasClients) {
-        _pageController.animateToPage(
-          _currentPage,
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.easeInOut,
-        );
-      }
-    });
-  }
-
-  Future<void> _fetchHeadlines() async {
-    try {
-      final response = await http.get(
-        Uri.parse(
-          'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9',
-        ),
-        headers: const {'User-Agent': 'Mozilla/5.0 SalalahHub/1.0'},
-      ).timeout(const Duration(seconds: 10));
-
-      if (response.statusCode == 200 && mounted) {
-        final decoded = utf8.decode(response.bodyBytes, allowMalformed: true);
-        final document = xml.XmlDocument.parse(decoded);
-        final items = document.findAllElements('item').take(10);
-        final titles = items
-            .map((node) => node.findElements('title').first.innerText.trim())
-            .where((t) => t.isNotEmpty)
-            .toList();
-        if (titles.isNotEmpty) {
-          setState(() {
-            _currentPage = 0;
-            _headlines = titles;
-          });
-        }
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _headlines = ['تابع أحدث الأخبار العاجلة من 14 قناة عالمية مباشرة.'];
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildBreakingBar() {
     return Container(
-      height: 40,
       width: double.infinity,
-      color: const Color(0xFF991B1B),
+      color: const Color(0xFF7F1D1D),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10),
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.redAccent,
+              borderRadius: BorderRadius.circular(4),
+            ),
             child: Text(
-              'عاجل:',
-              style: TextStyle(
+              'عاجل',
+              style: GoogleFonts.cairo(
                 color: Colors.white,
+                fontSize: 11,
                 fontWeight: FontWeight.bold,
               ),
             ),
           ),
+          const SizedBox(width: 8),
           Expanded(
-            child: PageView.builder(
-              controller: _pageController,
-              itemCount: _headlines.length,
-              physics: const NeverScrollableScrollPhysics(),
-              itemBuilder: (context, index) {
-                return Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    _headlines[index],
-                    style: const TextStyle(color: Colors.white, fontSize: 13.5),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-              },
+            child: Text(
+              _breakingHeadlines.first,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.cairo(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
       ),
     );
   }
-}
 
-class NewsListView extends StatefulWidget {
-  final String feedUrl;
-  const NewsListView({super.key, required this.feedUrl});
-  @override
-  State<NewsListView> createState() => _NewsListViewState();
-}
-
-class _NewsListViewState extends State<NewsListView> {
-  late Future<List<_NewsItem>> _newsFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _newsFuture = _fetchNews();
-  }
-
-  Future<List<_NewsItem>> _fetchNews() async {
-    try {
-      final response = await http.get(
-        Uri.parse(widget.feedUrl),
-        headers: const {
-          'User-Agent': 'Mozilla/5.0 SalalahHub/1.0',
-          'Accept': 'application/rss+xml, application/xml, text/xml, */*',
-        },
-      ).timeout(const Duration(seconds: 12));
-
-      if (response.statusCode != 200) return [];
-      final decoded = utf8.decode(response.bodyBytes, allowMalformed: true);
-      final document = xml.XmlDocument.parse(decoded);
-
-      final items = document.findAllElements('item');
-      if (items.isNotEmpty) {
-        return items
-            .map(
-              (node) => _NewsItem(
-                title: node.findElements('title').isNotEmpty
-                    ? node.findElements('title').first.innerText.trim()
-                    : '',
-                link: node.findElements('link').isNotEmpty
-                    ? node.findElements('link').first.innerText.trim()
-                    : '',
-                date: node.findElements('pubDate').isNotEmpty
-                    ? node.findElements('pubDate').first.innerText.trim()
-                    : '',
+  Widget _buildChannelsBar() {
+    return Container(
+      height: 54,
+      color: _cardDark,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        itemCount: _channels.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (BuildContext context, int index) {
+          final NewsChannel channel = _channels[index];
+          final bool isSelected = channel.id == _selectedChannel.id;
+          return ChoiceChip(
+            label: Text(
+              channel.name,
+              style: GoogleFonts.cairo(
+                color: isSelected ? _bgDark : Colors.white70,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                fontSize: 12,
               ),
-            )
-            .where((item) => item.title.isNotEmpty && item.link.isNotEmpty)
-            .toList();
-      }
-
-      // دعم صيغة Atom (<entry>) لبعض القنوات العالمية
-      final entries = document.findAllElements('entry');
-      return entries
-          .map((node) {
-            final linkEl = node.findElements('link').isNotEmpty
-                ? node.findElements('link').first
-                : null;
-            final href = linkEl?.getAttribute('href')?.trim() ??
-                linkEl?.innerText.trim() ??
-                '';
-            return _NewsItem(
-              title: node.findElements('title').isNotEmpty
-                  ? node.findElements('title').first.innerText.trim()
-                  : '',
-              link: href,
-              date: node.findElements('updated').isNotEmpty
-                  ? node.findElements('updated').first.innerText.trim()
-                  : '',
-            );
-          })
-          .where((item) => item.title.isNotEmpty && item.link.isNotEmpty)
-          .toList();
-    } catch (_) {
-      return [];
-    }
+            ),
+            selected: isSelected,
+            selectedColor: _gold,
+            backgroundColor: const Color(0xFF1D263B),
+            side: BorderSide(
+              color: isSelected ? _gold : Colors.white12,
+            ),
+            onSelected: (_) => _loadChannel(channel),
+          );
+        },
+      ),
+    );
   }
 
-  Future<void> _openArticle(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
-        mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر فتح الخبر')),
+  Widget _buildFallbackBanner() {
+    return Container(
+      width: double.infinity,
+      color: const Color.fromRGBO(16, 185, 129, 0.14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        children: <Widget>[
+          const Icon(Icons.verified_user, color: _emerald, size: 16),
+          const SizedBox(width: 6),
+          Text(
+            'تم التحويل تلقائياً إلى الرابط الاحتياطي المستقر',
+            style: GoogleFonts.cairo(
+              color: _emerald,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: _gold),
       );
     }
-  }
 
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<List<_NewsItem>>(
-      future: _newsFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: Color(0xFFD4AF37)),
-          );
-        }
-        final newsList = snapshot.data ?? [];
-        if (newsList.isEmpty) {
-          return Center(
+    if (_items.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: <Widget>[
+          SizedBox(
+            height: 280,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Icon(Icons.wifi_off, color: Colors.white38, size: 42),
+                  const SizedBox(height: 10),
+                  Text(
+                    'تعذر جلب الأخبار حالياً، اسحب للأسفل لإعادة المحاولة',
+                    style: GoogleFonts.cairo(
+                      color: Colors.white70,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(12),
+      itemCount: _items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (BuildContext context, int index) {
+        final NewsItem item = _items[index];
+        return InkWell(
+          onTap: () => _openArticle(item.link),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: _cardDark,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white10),
+            ),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'تعذر تحميل موجز هذه القناة حالياً',
-                  style: TextStyle(color: Colors.white70),
-                ),
-                const SizedBox(height: 8),
-                TextButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _newsFuture = _fetchNews();
-                    });
-                  },
-                  icon: const Icon(Icons.refresh, color: Color(0xFFD4AF37)),
-                  label: const Text(
-                    'إعادة المحاولة',
-                    style: TextStyle(color: Color(0xFFD4AF37)),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  item.title,
+                  textDirection: _selectedChannel.isArabic
+                      ? TextDirection.rtl
+                      : TextDirection.ltr,
+                  style: GoogleFonts.cairo(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    height: 1.45,
                   ),
                 ),
+                if (item.date.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          item.date,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.cairo(
+                            color: Colors.white54,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.open_in_new,
+                        color: _gold,
+                        size: 15,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
-          );
-        }
-        return ListView.separated(
-          padding: const EdgeInsets.all(12),
-          itemCount: newsList.length,
-          separatorBuilder: (_, __) => const Divider(color: Colors.white12),
-          itemBuilder: (context, index) {
-            final item = newsList[index];
-            return ListTile(
-              title: Text(
-                item.title,
-                style: const TextStyle(color: Colors.white, fontSize: 15),
-              ),
-              subtitle: item.date.isNotEmpty
-                  ? Text(
-                      item.date,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 12,
-                      ),
-                    )
-                  : null,
-              trailing: const Icon(
-                Icons.open_in_new,
-                color: Color(0xFFD4AF37),
-                size: 18,
-              ),
-              onTap: () => _openArticle(item.link),
-            );
-          },
+          ),
         );
       },
     );
