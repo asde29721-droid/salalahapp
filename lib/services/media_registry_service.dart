@@ -1,55 +1,60 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+typedef ChannelOverridesMap = Map<String, List<String>>;
+
 class MediaRegistryService {
   MediaRegistryService._();
   static final MediaRegistryService instance = MediaRegistryService._();
 
-  static const String _collection = 'media_registry';
-  static const Duration _timeout = Duration(seconds: 4);
+  static const String _collectionName = 'media_registry';
+  static const Duration _requestTimeout = Duration(seconds: 4);
 
-  final Map<String, Map<String, List<String>>> _cache = {};
+  final Map<String, ChannelOverridesMap> _cache = {};
 
-  Future>> _fetchOverrides(String docId) async {
+  Future<ChannelOverridesMap> _loadOverrides(String docId) async {
     final cached = _cache[docId];
     if (cached != null) {
       return cached;
     }
 
     try {
-      final snap = await FirebaseFirestore.instance
-          .collection(_collection)
+      final snapshot = await FirebaseFirestore.instance
+          .collection(_collectionName)
           .doc(docId)
           .get()
-          .timeout(_timeout);
+          .timeout(_requestTimeout);
 
-      if (!snap.exists) {
+      if (!snapshot.exists) {
         _cache[docId] = const {};
         return const {};
       }
 
-      final data = snap.data();
-      if (data == null) {
+      final rawData = snapshot.data();
+      if (rawData == null) {
         _cache[docId] = const {};
         return const {};
       }
 
-      final Map<String, List<String>> parsed = {};
-      data.forEach((key, value) {
+      final ChannelOverridesMap result = {};
+      rawData.forEach((key, value) {
         if (value is List) {
-          final urls = value
-              .map((item) => item.toString().trim())
-              .where(
-                (url) => url.startsWith('http://') || url.startsWith('https://'),
-              )
-              .toList();
-          if (urls.isNotEmpty) {
-            parsed[key] = urls;
+          final validUrls = <String>[];
+          for (final entry in value) {
+            final url = entry.toString().trim();
+            final isHttp =
+                url.startsWith('http://') || url.startsWith('https://');
+            if (isHttp) {
+              validUrls.add(url);
+            }
+          }
+          if (validUrls.isNotEmpty) {
+            result[key] = validUrls;
           }
         }
       });
 
-      _cache[docId] = parsed;
-      return parsed;
+      _cache[docId] = result;
+      return result;
     } catch (_) {
       return const {};
     }
@@ -60,21 +65,29 @@ class MediaRegistryService {
     required String channelId,
     required List<String> fallbackUrls,
   }) async {
-    final overrides = await _fetchOverrides(docId);
-    final remote = overrides[channelId];
-    if (remote == null || remote.isEmpty) {
+    final overrides = await _loadOverrides(docId);
+    final remoteUrls = overrides[channelId];
+    if (remoteUrls == null || remoteUrls.isEmpty) {
       return fallbackUrls;
     }
 
     final merged = <String>[];
-    for (final url in [...remote, ...fallbackUrls]) {
-      final trimmed = url.trim();
-      if (trimmed.isNotEmpty && !merged.contains(trimmed)) {
-        merged.add(trimmed);
+    for (final url in remoteUrls) {
+      final clean = url.trim();
+      if (clean.isNotEmpty && !merged.contains(clean)) {
+        merged.add(clean);
+      }
+    }
+    for (final url in fallbackUrls) {
+      final clean = url.trim();
+      if (clean.isNotEmpty && !merged.contains(clean)) {
+        merged.add(clean);
       }
     }
     return merged;
   }
 
-  void clearCache() => _cache.clear();
+  void clearCache() {
+    _cache.clear();
+  }
 }
