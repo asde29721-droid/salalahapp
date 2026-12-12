@@ -53,8 +53,9 @@ class GroupModel {
     return GroupRole.member;
   }
 
-  factory GroupModel.fromDoc(DocumentSnapshot> doc) {
-    final data = doc.data() ?? <String, dynamic>{};
+  factory GroupModel.fromDoc(DocumentSnapshot doc) {
+    final raw = doc.data();
+    final data = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
     return GroupModel(
       id: doc.id,
       name: (data['name'] ?? '').toString(),
@@ -128,10 +129,9 @@ class GroupMessageModel {
     required this.createdAt,
   });
 
-  factory GroupMessageModel.fromDoc(
-    DocumentSnapshot> doc,
-  ) {
-    final data = doc.data() ?? <String, dynamic>{};
+  factory GroupMessageModel.fromDoc(DocumentSnapshot doc) {
+    final raw = doc.data();
+    final data = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
     final ts = data['createdAt'];
     return GroupMessageModel(
       id: doc.id,
