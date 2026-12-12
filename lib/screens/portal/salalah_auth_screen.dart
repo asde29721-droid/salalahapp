@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:salalahapp/screens/public_hub/public_hub_screens.dart';
 import 'package:salalahapp/services/auth_service.dart';
 
 class SalalahAuthScreen extends StatefulWidget {
@@ -102,6 +103,8 @@ class _SalalahAuthScreenState extends State<SalalahAuthScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const PublicHubTopBar(),
+                    const SizedBox(height: 20),
                     Center(
                       child: Container(
                         width: 78,
