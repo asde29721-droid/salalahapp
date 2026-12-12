@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:salalahapp/core/phone_utils.dart';
 import 'package:salalahapp/models/accounting_models.dart';
 
 class AuthResult {
@@ -41,27 +42,10 @@ class AuthService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn();
 
-  /// توحيد رقم الجوال إلى الصيغة الدولية (E.164) لضمان دقة مزامنة جهات الاتصال
-  static String normalizePhone(
-    String rawPhone, {
-    String countryCode = '+967',
-  }) {
-    String cleaned = rawPhone.replaceAll(RegExp(r'[^\d+]'), '');
-    if (cleaned.isEmpty) return '';
-
-    if (cleaned.startsWith('00')) {
-      cleaned = '+${cleaned.substring(2)}';
-    } else if (!cleaned.startsWith('+')) {
-      while (cleaned.startsWith('0')) {
-        cleaned = cleaned.substring(1);
-      }
-      final cleanCode = countryCode.startsWith('+') ? countryCode : '+$countryCode';
-      cleaned = '$cleanCode$cleaned';
-    }
-    return cleaned;
-  }
-
-  Future<bool> _isPhoneTaken(String normalizedPhone, {String? excludeUid}) async {
+  Future<bool> _isPhoneTaken(
+    String normalizedPhone, {
+    String? excludeUid,
+  }) async {
     final query = await _firestore
         .collection('users')
         .where('phoneNormalized', isEqualTo: normalizedPhone)
@@ -122,11 +106,11 @@ class AuthService {
     required String email,
     required String password,
     required bool isArabic,
-    String countryCode = '+967',
+    String countryCode = PhoneUtils.defaultCountryCode,
   }) async {
     try {
       final String normalizedPhone =
-          normalizePhone(phone, countryCode: countryCode);
+          PhoneUtils.normalize(phone, countryCode: countryCode);
       if (normalizedPhone.length < 9) {
         return AuthResult(
           success: false,
@@ -291,7 +275,7 @@ class AuthService {
       }
 
       final String normalizedPhone =
-          normalizePhone(phone, countryCode: countryCode);
+          PhoneUtils.normalize(phone, countryCode: countryCode);
       if (normalizedPhone.length < 9) {
         return AuthResult(
           success: false,
