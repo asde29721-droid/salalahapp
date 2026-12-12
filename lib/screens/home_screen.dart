@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'accounting/accounting_home_screen.dart';
 import 'chat/salalah_chat_screen.dart';
+import 'settings/privacy_security_screen.dart';
 
 // ==========================================
 // 2. الشاشة الرئيسية (البوابة المعمارية)
@@ -87,6 +88,15 @@ class _HomeScreenState extends State<HomeScreen> {
           actorId: currentUserId,
           actorName: currentUserName,
         ),
+      ),
+    );
+  }
+
+  void _openPrivacySecurity() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PrivacySecurityScreen(),
       ),
     );
   }
@@ -200,6 +210,11 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         actions: [
+          IconButton(
+            tooltip: 'الخصوصية والأمان',
+            icon: const Icon(Icons.security, color: _goldAccent),
+            onPressed: _openPrivacySecurity,
+          ),
           IconButton(
             tooltip: 'تسجيل الخروج',
             icon: const Icon(Icons.logout, color: Colors.white54),
